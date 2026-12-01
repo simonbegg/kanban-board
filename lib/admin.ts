@@ -1,18 +1,13 @@
 /**
  * Centralised admin-email check.
  *
- * Admins are identified by email address.  The check is intentionally
- * permissive to the owner's domains so it still works if the sign-in
- * address changes between @teamtwobees.com and @threelanes.app.
+ * Admins are identified by explicit email address only.
  *
  * Override with NEXT_PUBLIC_ADMIN_EMAIL for a single explicit address,
- * or rely on the domain fallback below.
+ * or add known admin accounts to ADMIN_ADDRESSES.
  */
 
 const ADMIN_EMAIL_ENV = process.env.NEXT_PUBLIC_ADMIN_EMAIL
-
-// Domains whose users are treated as admins (all lower-case).
-const ADMIN_DOMAINS = ['threelanes.app', 'teamtwobees.com']
 
 // Explicit individual admin addresses (all lower-case).
 const ADMIN_ADDRESSES = [
@@ -29,9 +24,5 @@ export function isAdminEmail(email: string | null | undefined): boolean {
   if (ADMIN_EMAIL_ENV && lower === ADMIN_EMAIL_ENV.toLowerCase()) return true
 
   // Explicit addresses.
-  if (ADMIN_ADDRESSES.includes(lower)) return true
-
-  // Domain-based fallback.
-  const domain = lower.split('@')[1]
-  return ADMIN_DOMAINS.includes(domain)
+  return ADMIN_ADDRESSES.includes(lower)
 }

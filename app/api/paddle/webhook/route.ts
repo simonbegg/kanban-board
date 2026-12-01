@@ -32,9 +32,13 @@ function createAdminClient() {
  */
 function verifySignature(rawBody: string, signatureHeader: string): boolean {
   if (!PADDLE_WEBHOOK_SECRET) {
-    // No secret configured — skip verification (dev / first-run only).
-    // Set PADDLE_WEBHOOK_SECRET in production!
-    console.warn('PADDLE_WEBHOOK_SECRET not set — skipping signature verification')
+    if (process.env.NODE_ENV === 'production') {
+      console.error('PADDLE_WEBHOOK_SECRET is required in production')
+      return false
+    }
+
+    // No secret configured: skip verification only outside production.
+    console.warn('PADDLE_WEBHOOK_SECRET not set; skipping signature verification outside production')
     return true
   }
 

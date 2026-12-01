@@ -38,13 +38,13 @@ export interface UsageStats {
 
 async function getPlan(userId: string): Promise<Plan> {
   const supabase = createClientComponentClient<Database>()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('entitlements')
     .select('plan')
     .eq('user_id', userId)
     .maybeSingle()
-  const raw = data?.plan
-  return raw === 'pro' ? 'pro' : 'free'
+  if (error) throw error  // propagate so callers can fail-open rather than silently downgrading to free
+  return data?.plan === 'pro' ? 'pro' : 'free'
 }
 
 // ---------------------------------------------------------------------------
@@ -56,7 +56,15 @@ async function getPlan(userId: string): Promise<Plan> {
  */
 export async function checkBoardCap(userId: string): Promise<CapCheckResult> {
   const supabase = createClientComponentClient<Database>()
-  const plan  = await getPlan(userId)
+
+  let plan: Plan
+  try {
+    plan = await getPlan(userId)
+  } catch (e) {
+    console.error('checkBoardCap: failed to fetch plan, failing open', e)
+    return { allowed: true, current: 0, limit: 0, type: 'board' }
+  }
+
   const limit = PLAN_LIMITS[plan].boards
 
   const { count, error } = await supabase
@@ -65,7 +73,8 @@ export async function checkBoardCap(userId: string): Promise<CapCheckResult> {
     .eq('user_id', userId)
 
   if (error) {
-    return { allowed: false, reason: 'Could not count current boards', current: 0, limit, type: 'board' }
+    console.error('checkBoardCap: failed to count boards, failing open', error)
+    return { allowed: true, current: 0, limit, type: 'board' }
   }
 
   const current = count ?? 0
@@ -87,7 +96,15 @@ export async function checkBoardCap(userId: string): Promise<CapCheckResult> {
  */
 export async function checkTaskCap(boardId: string, userId: string): Promise<CapCheckResult> {
   const supabase = createClientComponentClient<Database>()
-  const plan  = await getPlan(userId)
+
+  let plan: Plan
+  try {
+    plan = await getPlan(userId)
+  } catch (e) {
+    console.error('checkTaskCap: failed to fetch plan, failing open', e)
+    return { allowed: true, current: 0, limit: 0, type: 'task' }
+  }
+
   const limit = PLAN_LIMITS[plan].tasksPerBoard
 
   const { count, error } = await supabase
@@ -97,7 +114,8 @@ export async function checkTaskCap(boardId: string, userId: string): Promise<Cap
     .eq('archived', false)
 
   if (error) {
-    return { allowed: false, reason: 'Could not count current tasks', current: 0, limit, type: 'task' }
+    console.error('checkTaskCap: failed to count tasks, failing open', error)
+    return { allowed: true, current: 0, limit, type: 'task' }
   }
 
   const current = count ?? 0
