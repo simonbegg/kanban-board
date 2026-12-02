@@ -1,7 +1,8 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { createClient } from "@/lib/supabase"
+import { createClient } from '@/lib/db'
+import { getCurrentUser } from '@/lib/auth/client'
 import { Button } from "./ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card"
 import { AlertCircle, CheckCircle, Slack } from "lucide-react"
@@ -33,7 +34,7 @@ export function SlackIntegration() {
     setLoading(true)
     try {
       const supabase = createClient()
-      const { data: { user } } = await supabase.auth.getUser()
+      const user = await getCurrentUser()
       
       if (user) {
         const { data: profile } = await supabase

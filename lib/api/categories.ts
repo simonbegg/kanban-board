@@ -1,5 +1,6 @@
-import { createClient } from '@/lib/supabase'
-import { Database } from '@/lib/supabase'
+import { createClient } from '@/lib/db'
+import { getCurrentUser } from '@/lib/auth/client'
+import type { Database } from '@/lib/db-types'
 
 type Category = Database['public']['Tables']['categories']['Row']
 type CategoryInsert = Database['public']['Tables']['categories']['Insert']
@@ -35,7 +36,7 @@ export async function getCategories(): Promise<Record<string, string>> {
 export async function upsertCategory(name: string, color: string): Promise<void> {
   const supabase = createClient()
   
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) throw new Error('Not authenticated')
 
   const { error } = await supabase
@@ -81,7 +82,7 @@ export async function deleteCategory(name: string): Promise<void> {
 export async function syncCategoriesFromTasks(taskCategories: string[]): Promise<void> {
   const supabase = createClient()
   
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) throw new Error('Not authenticated')
 
   // Get existing categories

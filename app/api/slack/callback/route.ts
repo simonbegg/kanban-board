@@ -1,43 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { exchangeSlackCode, saveSlackCredentials } from '@/lib/slack'
-import { createServerClient } from '@/lib/supabase-server'
+import { getSessionUser } from '@/lib/auth/server'
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams
   const code = searchParams.get('code')
-  const state = searchParams.get('state') // This is the user ID
+  const state = searchParams.get('state') // user id set by /api/slack/auth
   const error = searchParams.get('error')
 
-  // Handle OAuth errors
   if (error) {
-    return NextResponse.redirect(
-      new URL(`/board?slack_error=${encodeURIComponent(error)}`, request.url)
-    )
+    return NextResponse.redirect(new URL(`/board?slack_error=${encodeURIComponent(error)}`, request.url))
+  }
+  if (!code || !state) {
+    return NextResponse.redirect(new URL('/board?slack_error=missing_params', request.url))
   }
 
-  if (!code || !state) {
-    return NextResponse.redirect(
-      new URL('/board?slack_error=missing_params', request.url)
-    )
+  // The callback must land in the same signed-in session that started it.
+  const user = await getSessionUser()
+  if (!user || user.id !== state) {
+    return NextResponse.redirect(new URL('/board?slack_error=session_mismatch', request.url))
   }
 
   try {
-    const supabase = createServerClient()
-    
-    // Exchange code for access token
     const slackProfile = await exchangeSlackCode(code)
-
-    // Use the Slack user ID directly as the channel for DMs
-    // With chat:write scope, we can send DMs directly to user IDs
+    // With chat:write scope, DMs go straight to the Slack user id.
     slackProfile.channel_id = slackProfile.user_id
-
-    // Save to database
-    await saveSlackCredentials(supabase, state, slackProfile)
-
-    // Redirect back to board with success message
-    return NextResponse.redirect(
-      new URL('/board?slack_connected=true', request.url)
-    )
+    await saveSlackCredentials(user.id, slackProfile)
+    return NextResponse.redirect(new URL('/board?slack_connected=true', request.url))
   } catch (err) {
     console.error('Slack OAuth error:', err)
     return NextResponse.redirect(

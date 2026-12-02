@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { getUserUsageStats, getBoardUsage } from '@/lib/cap-enforcement'
 import { UsageStats } from '@/lib/cap-enforcement'
-import { createClientComponentClient } from '@supabase/auth-helpers-nextjs'
+import { createClient } from '@/lib/db'
 
 interface UsageMeterProps {
   userId: string
@@ -39,7 +39,7 @@ export function UsageMeter({
   const [boardUsage, setBoardUsage] = useState<{ active: number; limit: number; percentage: number } | null>(null)
   const [loading, setLoading] = useState(true)
   const [entitlements, setEntitlements] = useState<any>(null)
-  const supabase = createClientComponentClient()
+  const supabase = createClient()
 
   useEffect(() => {
     loadUsageStats()

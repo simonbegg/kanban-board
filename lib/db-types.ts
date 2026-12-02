@@ -1,5 +1,4 @@
-import { createClientComponentClient } from '@supabase/auth-helpers-nextjs'
-
+// Row types for the ThreeLanes schema on Neon (neon/migrations/0001_init.sql).
 export type Database = {
   public: {
     Tables: {
@@ -55,6 +54,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
         }
+        Relationships: []
       }
       boards: {
         Row: {
@@ -81,6 +81,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
         }
+        Relationships: []
       }
       categories: {
         Row: {
@@ -107,6 +108,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
         }
+        Relationships: []
       }
       columns: {
         Row: {
@@ -133,6 +135,9 @@ export type Database = {
           created_at?: string
           updated_at?: string
         }
+        Relationships: [
+          { foreignKeyName: 'columns_board_id_fkey'; columns: ['board_id']; isOneToOne: false; referencedRelation: 'boards'; referencedColumns: ['id'] }
+        ]
       }
       tasks: {
         Row: {
@@ -174,6 +179,10 @@ export type Database = {
           created_at?: string
           updated_at?: string
         }
+        Relationships: [
+          { foreignKeyName: 'tasks_board_id_fkey'; columns: ['board_id']; isOneToOne: false; referencedRelation: 'boards'; referencedColumns: ['id'] },
+          { foreignKeyName: 'tasks_column_id_fkey'; columns: ['column_id']; isOneToOne: false; referencedRelation: 'columns'; referencedColumns: ['id'] }
+        ]
       }
       notifications_log: {
         Row: {
@@ -200,6 +209,7 @@ export type Database = {
           sent_at?: string
           metadata?: any
         }
+        Relationships: []
       }
       entitlements: {
         Row: {
@@ -235,10 +245,15 @@ export type Database = {
           paddle_event_at?: string | null
           updated_at?: string
         }
+        Relationships: []
       }
     }
+    Views: { [_ in never]: never }
+    Functions: {
+      bulk_update_task_positions: { Args: { task_updates: { id: string; position: number }[] }; Returns: undefined }
+      increment_task_positions: { Args: { p_column_id: string }; Returns: undefined }
+    }
+    Enums: { [_ in never]: never }
+    CompositeTypes: { [_ in never]: never }
   }
 }
-
-// Client-side Supabase client
-export const createClient = () => createClientComponentClient<Database>()

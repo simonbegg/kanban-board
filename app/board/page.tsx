@@ -7,6 +7,7 @@ import { UserMenu } from "@/components/auth/user-menu"
 import { SupabaseKanbanBoard } from "@/components/supabase-kanban-board"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { EmailSettings } from "@/components/email-settings"
+import { ClaimAccountBanner } from "@/components/auth/claim-account-banner"
 import { UsageMeter } from "@/components/usage-meter"
 import { ExportDataButtons } from "@/components/export-data-buttons"
 import { usePaddle } from "@/components/paddle-provider"
@@ -30,11 +31,6 @@ function BoardPageContent() {
   useEffect(() => {
     if (!loading && !user) {
       router.push('/')
-      return
-    }
-    // If the user navigated here mid-password-reset, send them back to complete it
-    if (!loading && user && sessionStorage.getItem('password_reset_pending') === '1') {
-      router.replace('/auth/reset-password')
     }
   }, [user, loading, router])
 
@@ -138,6 +134,7 @@ function BoardPageContent() {
       {/* Main Content */}
       <main className="pt-4 md:flex-1 md:overflow-hidden">
         <div className="mx-auto max-w-7xl md:h-full px-6">
+          <ClaimAccountBanner />
           <SupabaseKanbanBoard />
         </div>
       </main>

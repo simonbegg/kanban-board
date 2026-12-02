@@ -14,7 +14,7 @@ import {
 import { ScrollArea } from './ui/scroll-area'
 import { Badge } from './ui/badge'
 import { getArchivedTasks, unarchiveTask, deleteTask } from '@/lib/api/boards'
-import { Database } from '@/lib/supabase'
+import type { Database } from '@/lib/db-types'
 import { logger } from '@/lib/logger'
 import { RateLimitError } from '@/lib/rate-limit'
 

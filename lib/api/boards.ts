@@ -1,5 +1,6 @@
-import { createClient } from '@/lib/supabase'
-import { Database } from '@/lib/supabase'
+import { createClient } from '@/lib/db'
+import { getCurrentUser } from '@/lib/auth/client'
+import type { Database } from '@/lib/db-types'
 import { logger } from '@/lib/logger'
 import { validateBoardTitle, validateBoardDescription, validateTaskTitle, validateTaskDescription, validateCategory, ValidationError } from '@/lib/validation'
 import { isRateLimited, RATE_LIMITS, RateLimitError } from '@/lib/rate-limit'
@@ -70,7 +71,8 @@ export async function getBoardWithData(boardId: string): Promise<BoardWithColumn
 export async function createBoard(board: Omit<BoardInsert, 'user_id'>): Promise<Board> {
   const supabase = createClient()
   
-  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
+  const userError = user ? null : new Error('Not signed in')
   
   if (userError) {
     logger.error('Error getting user:', userError)
@@ -97,32 +99,7 @@ export async function createBoard(board: Omit<BoardInsert, 'user_id'>): Promise<
   const validTitle = validateBoardTitle(board.title)
   const validDescription = board.description ? validateBoardDescription(board.description) : null
   
-  // Check if profile exists, create if not
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('id', user.id)
-    .single()
-  
-  if (profileError && profileError.code === 'PGRST116') {
-    // Profile doesn't exist, create it
-    logger.debug('Profile not found, creating profile for user')
-    const { error: createProfileError } = await supabase
-      .from('profiles')
-      .insert({
-        id: user.id,
-        email: user.email || '',
-        full_name: user.user_metadata?.full_name || null
-      })
-    
-    if (createProfileError) {
-      logger.error('Error creating profile:', createProfileError)
-      throw new Error(`Failed to create user profile: ${createProfileError.message}`)
-    }
-  } else if (profileError) {
-    logger.error('Error checking profile:', profileError)
-    throw new Error(`Profile check failed: ${profileError.message}`)
-  }
+  // The profile row is created server-side at sign-in (/api/account/bootstrap).
 
   const { data, error } = await supabase
     .from('boards')
@@ -189,7 +166,7 @@ export async function createTask(task: Omit<TaskInsert, 'position'>): Promise<Ta
   const supabase = createClient()
   
   // Get user for rate limiting
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) throw new Error('Not authenticated')
   
   // Rate limiting
@@ -254,7 +231,7 @@ export async function updateTask(taskId: string, updates: TaskUpdate): Promise<T
   const supabase = createClient()
   
   // Get user for rate limiting
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) throw new Error('Not authenticated')
   
   // Rate limiting
@@ -377,7 +354,7 @@ export async function archiveTask(taskId: string): Promise<void> {
   const supabase = createClient()
   
   // Get user for rate limiting
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) throw new Error('Not authenticated')
   
   // Rate limiting
@@ -401,7 +378,7 @@ export async function unarchiveTask(taskId: string): Promise<void> {
   const supabase = createClient()
   
   // Get user for rate limiting
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) throw new Error('Not authenticated')
   
   // Rate limiting

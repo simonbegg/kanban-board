@@ -1,25 +1,17 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { createServerClient } from '@/lib/supabase-server'
+import { NextResponse } from 'next/server'
+import { getSessionUser } from '@/lib/auth/server'
 import { disconnectSlack } from '@/lib/slack'
 
-export async function POST(request: NextRequest) {
-  const supabase = createServerClient()
-
-  // Get authenticated user
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-  if (authError || !user) {
+export async function POST() {
+  const user = await getSessionUser()
+  if (!user) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
   }
-
   try {
-    await disconnectSlack(supabase, user.id)
+    await disconnectSlack(user.id)
     return NextResponse.json({ success: true })
   } catch (err) {
     console.error('Error disconnecting Slack:', err)
-    return NextResponse.json(
-      { error: (err as Error).message },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: (err as Error).message }, { status: 500 })
   }
 }

@@ -6,7 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Mail, Settings, CheckCircle, AlertCircle } from 'lucide-react'
-import { createClient } from '@/lib/supabase'
+import { createClient } from '@/lib/db'
+import { getCurrentUser } from '@/lib/auth/client'
 
 interface EmailSettings {
   enabled: boolean
@@ -32,7 +33,7 @@ export function EmailSettings() {
   const fetchSettings = async () => {
     try {
       const supabase = createClient()
-      const { data: { user } } = await supabase.auth.getUser()
+      const user = await getCurrentUser()
       
       if (!user) {
         setError('You must be logged in to manage email settings')

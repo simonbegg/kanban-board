@@ -68,7 +68,7 @@ export function AuthForm({ initialMode = 'signin' }: AuthFormProps = {}) {
       if (error) {
         setError(error.message)
       } else {
-        setResetEmailSent(true)
+        router.push(`/auth/reset-password?email=${encodeURIComponent(email)}&sent=1`)
       }
     } catch {
       setError('An unexpected error occurred')
@@ -232,7 +232,7 @@ export function AuthForm({ initialMode = 'signin' }: AuthFormProps = {}) {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
                 required
-                minLength={6}
+                minLength={8}
               />
             </div>
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { createServerClient } from '@/lib/supabase-server'
+import { getSessionUser } from '@/lib/auth/server'
+import { sql } from '@/lib/db-server'
 
 // ---------------------------------------------------------------------------
 // POST /api/billing/portal
@@ -34,20 +35,17 @@ function fallback(reason: string) {
 }
 
 export async function POST() {
-  const supabase = createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getSessionUser()
   if (!user) {
     return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
   }
 
-  // RLS allows users to read their own entitlement row.
-  const { data: ent, error } = await supabase
-    .from('entitlements')
-    .select('paddle_customer_id, paddle_subscription_id')
-    .eq('user_id', user.id)
-    .maybeSingle()
-
-  if (error) {
+  type Ent = { paddle_customer_id: string | null; paddle_subscription_id: string | null }
+  let ent: Ent | undefined
+  try {
+    ;[ent] = await sql<Ent>`
+      select paddle_customer_id, paddle_subscription_id from entitlements where user_id = ${user.id}::uuid`
+  } catch (error) {
     console.error('billing/portal: failed to read entitlement', error)
     return NextResponse.json({ error: 'Could not load billing details' }, { status: 500 })
   }

@@ -1,47 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs'
-import { createClient } from '@supabase/supabase-js'
-import { cookies } from 'next/headers'
-import { isAdminEmail } from '@/lib/admin'
-
-function createAdminClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { autoRefreshToken: false, persistSession: false } },
-  )
-}
+import { getAdminUser } from '@/lib/auth/server'
+import { sql } from '@/lib/db-server'
 
 export async function POST(request: NextRequest) {
-  // Verify caller is an admin
-  const supabase = createRouteHandlerClient({ cookies })
-  const { data: { user } } = await supabase.auth.getUser()
-
-  if (!user || !isAdminEmail(user.email)) {
+  if (!(await getAdminUser())) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  const body = await request.json()
-  const { userId } = body
-
+  const { userId } = await request.json()
   if (!userId || typeof userId !== 'string') {
     return NextResponse.json({ error: 'userId is required' }, { status: 400 })
   }
 
-  const admin = createAdminClient()
-
-  const { error } = await admin
-    .from('entitlements')
-    .upsert(
-      {
-        user_id: userId,
-        plan: 'pro',
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id' },
-    )
-
-  if (error) {
+  try {
+    await sql`
+      insert into entitlements (user_id, plan, updated_at)
+      values (${userId}::uuid, 'pro', now())
+      on conflict (user_id) do update set plan = 'pro', updated_at = now()`
+  } catch (error) {
     console.error('grant-pro error:', error)
     return NextResponse.json({ error: 'Failed to grant Pro' }, { status: 500 })
   }

@@ -1,40 +1,21 @@
 import { NextResponse } from 'next/server'
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs'
-import { cookies } from 'next/headers'
-import type { Database } from '@/lib/supabase'
+import { getSessionUser } from '@/lib/auth/server'
+import { sql } from '@/lib/db-server'
 
 export async function POST() {
-  const supabase = createRouteHandlerClient<Database>({ cookies: () => cookies() })
-  
-  // Get authenticated user
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  
-  if (authError || !user) {
+  const user = await getSessionUser()
+  if (!user) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
   }
 
   try {
-    // Reset last notification sent to null (or a very old date)
-    const { error } = await supabase
-      .from('profiles')
-      .update({ 
-        last_notification_sent: null 
-      })
-      .eq('id', user.id)
-
-    if (error) {
-      throw error
-    }
-
-    return NextResponse.json({ 
+    await sql`update profiles set last_notification_sent = null where id = ${user.id}::uuid`
+    return NextResponse.json({
       success: true,
       message: 'Notification timestamp reset. You can now test email sending again.'
     })
   } catch (err) {
     console.error('Error resetting notification:', err)
-    return NextResponse.json(
-      { error: (err as Error).message },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: (err as Error).message }, { status: 500 })
   }
 }

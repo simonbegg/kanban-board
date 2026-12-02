@@ -1,21 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs'
-import { cookies } from 'next/headers'
-import type { Database } from '@/lib/supabase'
+import { getSessionUser } from '@/lib/auth/server'
 import { updateEmailSettings, getEmailSettings } from '@/lib/email'
 
 export async function GET(request: NextRequest) {
-  const supabase = createRouteHandlerClient<Database>({ cookies: () => cookies() })
-
-  // Get authenticated user
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-  if (authError || !user) {
+  const user = await getSessionUser()
+  if (!user) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
   }
 
   try {
-    const settings = await getEmailSettings(supabase, user.id)
+    const settings = await getEmailSettings(user.id)
     return NextResponse.json(settings)
   } catch (err) {
     console.error('Error getting email settings:', err)
@@ -27,12 +21,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const supabase = createRouteHandlerClient<Database>({ cookies: () => cookies() })
-
-  // Get authenticated user
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-  if (authError || !user) {
+  const user = await getSessionUser()
+  if (!user) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
   }
 
@@ -51,10 +41,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Update settings
-    await updateEmailSettings(supabase, user.id, { enabled, email, frequency })
+    await updateEmailSettings(user.id, { enabled, email, frequency })
 
     // Return updated settings
-    const updatedSettings = await getEmailSettings(supabase, user.id)
+    const updatedSettings = await getEmailSettings(user.id)
     return NextResponse.json(updatedSettings)
   } catch (err) {
     console.error('Error updating email settings:', err)

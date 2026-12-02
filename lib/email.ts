@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { sql } from '@/lib/db-server'
 
 interface EmailSettings {
   enabled: boolean
@@ -17,15 +17,17 @@ interface TaskSummary {
 /**
  * Get user's email notification settings
  */
-export async function getEmailSettings(supabase: SupabaseClient<any>, userId: string): Promise<EmailSettings> {
-  const { data: profile, error } = await supabase
-    .from('profiles')
-    .select('email_notifications_enabled, notification_email, notification_frequency')
-    .eq('id', userId)
-    .single()
+export async function getEmailSettings(userId: string): Promise<EmailSettings> {
+  const [profile] = await sql<{
+    email_notifications_enabled: boolean | null
+    notification_email: string | null
+    notification_frequency: 'daily' | 'weekly' | null
+  }>`
+    select email_notifications_enabled, notification_email, notification_frequency
+      from profiles where id = ${userId}::uuid`
 
-  if (error) {
-    throw new Error(`Failed to get email settings: ${error.message}`)
+  if (!profile) {
+    throw new Error('Failed to get email settings: profile not found')
   }
 
   return {
@@ -36,85 +38,34 @@ export async function getEmailSettings(supabase: SupabaseClient<any>, userId: st
 }
 
 /**
- * Update user's email notification settings
+ * Update user's email notification settings (only the fields provided)
  */
-export async function updateEmailSettings(
-  supabase: SupabaseClient<any>,
-  userId: string,
-  settings: Partial<EmailSettings>
-): Promise<void> {
-  const updateData: any = {}
-  
-  if (settings.enabled !== undefined) {
-    updateData.email_notifications_enabled = settings.enabled
-  }
-  if (settings.email !== undefined) {
-    updateData.notification_email = settings.email
-  }
-  if (settings.frequency !== undefined) {
-    updateData.notification_frequency = settings.frequency
-  }
-
-  const { error } = await supabase
-    .from('profiles')
-    .update(updateData)
-    .eq('id', userId)
-
-  if (error) {
-    throw new Error(`Failed to update email settings: ${error.message}`)
-  }
+export async function updateEmailSettings(userId: string, settings: Partial<EmailSettings>): Promise<void> {
+  const enabledSet = settings.enabled !== undefined
+  const emailSet = settings.email !== undefined
+  const frequencySet = settings.frequency !== undefined
+  await sql`
+    update profiles set
+      email_notifications_enabled = case when ${enabledSet} then ${settings.enabled ?? null}::boolean else email_notifications_enabled end,
+      notification_email          = case when ${emailSet} then ${settings.email ?? null}::text else notification_email end,
+      notification_frequency      = case when ${frequencySet} then ${settings.frequency ?? null}::text else notification_frequency end,
+      updated_at = now()
+    where id = ${userId}::uuid`
 }
 
 /**
- * Get user's todo tasks for email summary
+ * Get user's active tasks in "To Do" columns for the email summary
  */
-export async function getTodoTasks(supabase: SupabaseClient<any>, userId: string): Promise<TaskSummary[]> {
-  const { data: boards, error } = await supabase
-    .from('boards')
-    .select(`
-      id,
-      title,
-      columns (
-        id,
-        title,
-        tasks (
-          id,
-          title,
-          description,
-          category,
-          created_at
-        )
-      )
-    `)
-    .eq('user_id', userId)
-
-  if (error) {
-    throw new Error(`Failed to get tasks: ${error.message}`)
-  }
-
-  const todoTasks: TaskSummary[] = []
-
-  for (const board of boards || []) {
-    for (const column of board.columns || []) {
-      const columnTitle = column.title.toLowerCase().trim()
-      if (columnTitle === 'todo' || 
-          columnTitle === 'to-do' ||
-          columnTitle === 'to do') {
-        
-        for (const task of column.tasks || []) {
-          todoTasks.push({
-            title: task.title,
-            description: task.description,
-            category: task.category,
-            boardTitle: board.title,
-            created_at: task.created_at
-          })
-        }
-      }
-    }
-  }
-
-  return todoTasks.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+export async function getTodoTasks(userId: string): Promise<TaskSummary[]> {
+  return sql<TaskSummary>`
+    select t.title, t.description, t.category, b.title as "boardTitle", t.created_at
+      from tasks t
+      join columns c on c.id = t.column_id
+      join boards b on b.id = t.board_id
+     where b.user_id = ${userId}::uuid
+       and not t.archived
+       and lower(trim(c.title)) in ('todo', 'to-do', 'to do')
+     order by t.created_at desc`
 }
 
 /**

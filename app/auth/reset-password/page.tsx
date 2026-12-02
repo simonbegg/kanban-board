@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 import { useAuth } from '@/contexts/auth-context'
-import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -10,74 +11,50 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { CheckCircle, Loader2 } from 'lucide-react'
 
-export default function ResetPasswordPage() {
-  const { user, loading: authLoading, updatePassword } = useAuth()
+// Password reset with an emailed 6-digit code (Neon Auth email OTP):
+//   1. enter email → code sent   2. enter code + new password → signed in
+function ResetPasswordContent() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const { resetPassword, completePasswordReset, signIn } = useAuth()
 
+  const [email, setEmail] = useState(searchParams.get('email') ?? '')
+  const [codeSent, setCodeSent] = useState(searchParams.get('sent') === '1')
+  const [otp, setOtp] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [success, setSuccess] = useState(false)
 
-  // Mark that the user arrived via a password reset flow so the board page
-  // can redirect them back here if they try to navigate away before updating.
-  useEffect(() => {
-    if (!authLoading && user) {
-      sessionStorage.setItem('password_reset_pending', '1')
-    }
-  }, [authLoading, user])
+  const sendCode = async (e?: React.FormEvent) => {
+    e?.preventDefault()
+    setFormError(null)
+    setSubmitting(true)
+    const { error } = await resetPassword(email.trim())
+    setSubmitting(false)
+    if (error) setFormError(error.message)
+    else setCodeSent(true)
+  }
 
-  // Once the auth context has finished loading, if there is no session the
-  // reset link was invalid / already used — send the user back to sign-in.
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.replace('/?error=invalid_reset_link')
-    }
-  }, [authLoading, user, router])
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleReset = async (e: React.FormEvent) => {
     e.preventDefault()
     setFormError(null)
-
-    if (password.length < 6) {
-      setFormError('Password must be at least 6 characters.')
-      return
-    }
     if (password !== confirmPassword) {
       setFormError('Passwords do not match.')
       return
     }
-
     setSubmitting(true)
-    try {
-      const { error } = await updatePassword(password)
-      if (error) {
-        setFormError(error.message)
-      } else {
-        // Clear the guard flag — password has been successfully updated
-        sessionStorage.removeItem('password_reset_pending')
-        setSuccess(true)
-        setTimeout(() => router.replace('/board'), 2500)
-      }
-    } catch {
-      setFormError('An unexpected error occurred. Please try again.')
-    } finally {
+    const { error } = await completePasswordReset(email.trim(), otp.trim(), password)
+    if (error) {
       setSubmitting(false)
+      setFormError(error.code === 'INVALID_OTP' ? 'That code is not valid or has expired.' : error.message)
+      return
     }
+    setSuccess(true)
+    const { error: signInError } = await signIn(email.trim(), password)
+    setTimeout(() => router.replace(signInError ? '/signin' : '/board'), 1500)
   }
-
-  // Still loading auth state
-  if (authLoading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    )
-  }
-
-  // No session — useEffect will redirect; show nothing in the meantime
-  if (!user) return null
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
@@ -87,11 +64,13 @@ export default function ResetPasswordPage() {
             <h1 className="text-3xl font-bold mb-1">ThreeLanes</h1>
             <p className="text-sm text-muted-foreground">Kanban without the clutter</p>
           </div>
-          <CardTitle>{success ? 'Password updated' : 'Set a new password'}</CardTitle>
+          <CardTitle>{success ? 'Password updated' : 'Reset your password'}</CardTitle>
           <CardDescription>
             {success
-              ? 'Your password has been updated successfully'
-              : 'Choose a new password for your account'}
+              ? 'Your password has been updated'
+              : codeSent
+                ? `Enter the 6-digit code we sent to ${email}`
+                : "We'll email you a 6-digit code"}
           </CardDescription>
         </CardHeader>
 
@@ -99,12 +78,42 @@ export default function ResetPasswordPage() {
           {success ? (
             <div className="flex flex-col items-center gap-3 py-4 text-center">
               <CheckCircle className="h-10 w-10 text-green-500" />
-              <p className="text-sm text-muted-foreground">
-                Redirecting you to your board…
-              </p>
+              <p className="text-sm text-muted-foreground">Signing you in…</p>
             </div>
+          ) : !codeSent ? (
+            <form onSubmit={sendCode} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+              </div>
+              {formError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{formError}</AlertDescription>
+                </Alert>
+              )}
+              <Button type="submit" className="w-full" disabled={submitting}>
+                {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                Send code
+              </Button>
+              <p className="text-center text-sm text-muted-foreground">
+                <Link href="/signin" className="underline">Back to sign in</Link>
+              </p>
+            </form>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleReset} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="otp">Code</Label>
+                <Input
+                  id="otp"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  placeholder="123456"
+                  required
+                  autoFocus
+                />
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="password">New password</Label>
                 <Input
@@ -112,13 +121,11 @@ export default function ResetPasswordPage() {
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
                   required
-                  minLength={6}
-                  autoFocus
+                  minLength={8}
                 />
               </div>
-
               <div className="space-y-2">
                 <Label htmlFor="confirmPassword">Confirm new password</Label>
                 <Input
@@ -128,16 +135,14 @@ export default function ResetPasswordPage() {
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Repeat your new password"
                   required
-                  minLength={6}
+                  minLength={8}
                 />
               </div>
-
               {formError && (
                 <Alert variant="destructive">
                   <AlertDescription>{formError}</AlertDescription>
                 </Alert>
               )}
-
               <Button type="submit" className="w-full" disabled={submitting}>
                 {submitting ? (
                   <>
@@ -148,10 +153,21 @@ export default function ResetPasswordPage() {
                   'Update password'
                 )}
               </Button>
+              <Button type="button" variant="ghost" className="w-full" disabled={submitting} onClick={() => sendCode()}>
+                Send a new code
+              </Button>
             </form>
           )}
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+export default function ResetPasswordPage() {
+  return (
+    <Suspense fallback={null}>
+      <ResetPasswordContent />
+    </Suspense>
   )
 }

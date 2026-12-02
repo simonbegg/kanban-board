@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase'
+import { sql } from '@/lib/db-server'
 
 const SLACK_CLIENT_ID = process.env.NEXT_PUBLIC_SLACK_CLIENT_ID
 const SLACK_CLIENT_SECRET = process.env.SLACK_CLIENT_SECRET
@@ -62,48 +62,26 @@ export async function exchangeSlackCode(code: string): Promise<SlackProfile> {
 /**
  * Save Slack credentials to user profile
  */
-export async function saveSlackCredentials(
-  supabase: any,
-  userId: string,
-  profile: SlackProfile
-): Promise<void> {
-  const { error } = await supabase
-    .from('profiles')
-    .update({
-      slack_access_token: profile.access_token,
-      slack_user_id: profile.user_id,
-      slack_team_id: profile.team_id,
-      slack_channel_id: profile.channel_id,
-      slack_connected_at: new Date().toISOString(),
-    })
-    .eq('id', userId)
-
-  if (error) {
-    throw new Error(`Failed to save Slack credentials: ${error.message}`)
-  }
+export async function saveSlackCredentials(userId: string, profile: SlackProfile): Promise<void> {
+  await sql`
+    update profiles set
+      slack_access_token = ${profile.access_token},
+      slack_user_id = ${profile.user_id},
+      slack_team_id = ${profile.team_id},
+      slack_channel_id = ${profile.channel_id ?? null},
+      slack_connected_at = now()
+    where id = ${userId}::uuid`
 }
 
 /**
  * Disconnect Slack integration
  */
-export async function disconnectSlack(
-  supabase: any,
-  userId: string
-): Promise<void> {
-  const { error } = await supabase
-    .from('profiles')
-    .update({
-      slack_access_token: null,
-      slack_user_id: null,
-      slack_team_id: null,
-      slack_channel_id: null,
-      slack_connected_at: null,
-    })
-    .eq('id', userId)
-
-  if (error) {
-    throw new Error(`Failed to disconnect Slack: ${error.message}`)
-  }
+export async function disconnectSlack(userId: string): Promise<void> {
+  await sql`
+    update profiles set
+      slack_access_token = null, slack_user_id = null, slack_team_id = null,
+      slack_channel_id = null, slack_connected_at = null
+    where id = ${userId}::uuid`
 }
 
 /**

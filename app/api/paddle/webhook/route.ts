@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { sql } from '@/lib/db-server'
 import {
   HANDLED_EVENTS,
   PaddleSubscriptionEvent,
@@ -13,7 +13,7 @@ import {
 //
 // Required env vars:
 //   PADDLE_WEBHOOK_SECRET     — Paddle dashboard → Developer tools → Notifications
-//   SUPABASE_SERVICE_ROLE_KEY — writes entitlements (bypasses RLS)
+//   DATABASE_URL              — writes entitlements (owner connection, bypasses RLS)
 //
 // Subscribe the destination to: subscription.created, .activated, .updated,
 // .canceled, .past_due, .paused, .resumed
@@ -24,14 +24,6 @@ import {
 // ---------------------------------------------------------------------------
 
 export const dynamic = 'force-dynamic'
-
-function createAdminClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { autoRefreshToken: false, persistSession: false } },
-  )
-}
 
 function isSignatureValid(rawBody: string, header: string): boolean {
   const secret = process.env.PADDLE_WEBHOOK_SECRET
@@ -73,22 +65,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true, note: 'Malformed payload' })
   }
 
-  const supabase = createAdminClient()
-
   // Identify the user: custom_data.userId (set at checkout), falling back to
   // an existing row holding this subscription id.
   let userId = event.data?.custom_data?.userId
   if (!userId) {
-    const { data: bySub, error } = await supabase
-      .from('entitlements')
-      .select('user_id')
-      .eq('paddle_subscription_id', update.paddle_subscription_id)
-      .maybeSingle()
-    if (error) {
+    try {
+      const [bySub] = await sql<{ user_id: string }>`
+        select user_id from entitlements where paddle_subscription_id = ${update.paddle_subscription_id} limit 1`
+      userId = bySub?.user_id
+    } catch (error) {
       console.error('Paddle webhook: lookup by subscription failed', error)
       return NextResponse.json({ error: 'DB error' }, { status: 500 })
     }
-    userId = bySub?.user_id
   }
 
   if (!userId) {
@@ -103,13 +91,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true, warning: 'User not identified' })
   }
 
-  const { data: existing, error: readError } = await supabase
-    .from('entitlements')
-    .select('plan, paddle_subscription_id, paddle_event_at')
-    .eq('user_id', userId)
-    .maybeSingle()
-
-  if (readError) {
+  type Existing = { plan: string | null; paddle_subscription_id: string | null; paddle_event_at: string | null }
+  let existing: Existing | null = null
+  try {
+    const rows = await sql<Existing>`
+      select plan, paddle_subscription_id,
+             to_char(paddle_event_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as paddle_event_at
+        from entitlements where user_id = ${userId}::uuid`
+    existing = rows[0] ?? null
+  } catch (readError) {
     console.error('Paddle webhook: failed to read entitlement', readError)
     return NextResponse.json({ error: 'DB error' }, { status: 500 })
   }
@@ -121,11 +111,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true, note: 'Stale event ignored' })
   }
 
-  const { error: writeError } = await supabase
-    .from('entitlements')
-    .upsert({ user_id: userId, ...update }, { onConflict: 'user_id' })
-
-  if (writeError) {
+  try {
+    await sql`
+      insert into entitlements (user_id, plan, paddle_subscription_id, paddle_customer_id, subscription_status,
+                                current_period_end, cancel_at_period_end, paddle_event_at, updated_at)
+      values (${userId}::uuid, ${update.plan}, ${update.paddle_subscription_id}, ${update.paddle_customer_id},
+              ${update.subscription_status}, ${update.current_period_end}::timestamptz, ${update.cancel_at_period_end},
+              ${update.paddle_event_at}::timestamptz, ${update.updated_at}::timestamptz)
+      on conflict (user_id) do update set
+        plan = excluded.plan,
+        paddle_subscription_id = excluded.paddle_subscription_id,
+        paddle_customer_id = excluded.paddle_customer_id,
+        subscription_status = excluded.subscription_status,
+        current_period_end = excluded.current_period_end,
+        cancel_at_period_end = excluded.cancel_at_period_end,
+        paddle_event_at = excluded.paddle_event_at,
+        updated_at = excluded.updated_at`
+  } catch (writeError) {
     console.error('Paddle webhook: failed to upsert entitlement', writeError)
     return NextResponse.json({ error: 'DB error' }, { status: 500 })
   }

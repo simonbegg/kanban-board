@@ -156,7 +156,7 @@ function SignupPageContent() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Create a password"
                   required
-                  minLength={6}
+                  minLength={8}
                 />
               </div>
 

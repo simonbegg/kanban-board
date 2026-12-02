@@ -1,5 +1,5 @@
-import { createClientComponentClient } from '@supabase/auth-helpers-nextjs'
-import { Database } from '@/lib/supabase'
+import { createClient } from '@/lib/db'
+import type { Database } from '@/lib/db-types'
 
 // ---------------------------------------------------------------------------
 // Plan limits — hardcoded rather than stored in DB.
@@ -37,7 +37,7 @@ export interface UsageStats {
 // ---------------------------------------------------------------------------
 
 async function getPlan(userId: string): Promise<Plan> {
-  const supabase = createClientComponentClient<Database>()
+  const supabase = createClient()
   const { data, error } = await supabase
     .from('entitlements')
     .select('plan')
@@ -55,7 +55,7 @@ async function getPlan(userId: string): Promise<Plan> {
  * Check whether a user can create another board.
  */
 export async function checkBoardCap(userId: string): Promise<CapCheckResult> {
-  const supabase = createClientComponentClient<Database>()
+  const supabase = createClient()
 
   let plan: Plan
   try {
@@ -95,7 +95,7 @@ export async function checkBoardCap(userId: string): Promise<CapCheckResult> {
  * Check whether a user can create another task on a specific board.
  */
 export async function checkTaskCap(boardId: string, userId: string): Promise<CapCheckResult> {
-  const supabase = createClientComponentClient<Database>()
+  const supabase = createClient()
 
   let plan: Plan
   try {
@@ -138,7 +138,7 @@ export async function checkTaskCap(boardId: string, userId: string): Promise<Cap
  * service role — Paddle webhook / admin routes).
  */
 export async function getUserUsageStats(userId: string): Promise<UsageStats | null> {
-  const supabase = createClientComponentClient<Database>()
+  const supabase = createClient()
 
   const { data: entitlement, error } = await supabase
     .from('entitlements')
@@ -195,7 +195,7 @@ export async function getBoardUsage(
   boardId: string,
   userId: string,
 ): Promise<{ active: number; limit: number; percentage: number } | null> {
-  const supabase = createClientComponentClient<Database>()
+  const supabase = createClient()
   const plan  = await getPlan(userId)
   const limit = PLAN_LIMITS[plan].tasksPerBoard
 

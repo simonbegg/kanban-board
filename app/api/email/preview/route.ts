@@ -1,22 +1,16 @@
 import { NextResponse } from 'next/server'
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs'
-import { cookies } from 'next/headers'
-import type { Database } from '@/lib/supabase'
+import { getSessionUser } from '@/lib/auth/server'
 import { getTodoTasks, formatTaskSummaryEmail } from '@/lib/email'
 
 export async function POST() {
-  const supabase = createRouteHandlerClient<Database>({ cookies: () => cookies() })
-  
-  // Get authenticated user
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  
-  if (authError || !user) {
+  const user = await getSessionUser()
+  if (!user) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
   }
 
   try {
     // Get tasks without rate limiting
-    const tasks = await getTodoTasks(supabase, user.id)
+    const tasks = await getTodoTasks(user.id)
     
     if (tasks.length === 0) {
       return NextResponse.json({ 

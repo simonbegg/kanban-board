@@ -3,10 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react'
 import Script from 'next/script'
 import { useRouter } from 'next/navigation'
-import { createClientComponentClient } from '@supabase/auth-helpers-nextjs'
+import { createClient } from '@/lib/db'
 import { CheckCircle2, Loader2, Clock } from 'lucide-react'
 import { useAuth } from '@/contexts/auth-context'
-import type { Database } from '@/lib/supabase'
+import type { Database } from '@/lib/db-types'
 import {
     Dialog,
     DialogContent,
@@ -71,7 +71,7 @@ let paddleInitialised = false
 export function PaddleProvider({ children }: { children: ReactNode }) {
     const { user } = useAuth()
     const router = useRouter()
-    const [supabase] = useState(() => createClientComponentClient<Database>())
+    const [supabase] = useState(() => createClient())
 
     const [isLoaded, setIsLoaded] = useState(false)
     const [plan, setPlan] = useState<Plan | null>(null)
