@@ -24,7 +24,7 @@ import { logger } from "@/lib/logger"
 import { ValidationError } from "@/lib/validation"
 import { RateLimitError } from "@/lib/rate-limit"
 import { useAuth } from "@/contexts/auth-context"
-import { checkTaskCap, getUserUsageStats } from "@/lib/cap-enforcement"
+import { checkTaskCap } from "@/lib/cap-enforcement"
 import { UpgradeModal } from "@/components/upgrade-modal"
 
 type Task = Database['public']['Tables']['tasks']['Row']
@@ -73,7 +73,6 @@ export function SupabaseKanbanBoard({ onUsageChange }: SupabaseKanbanBoardProps 
   const [overId, setOverId] = useState<string | null>(null)
   const [boardRefreshTrigger, setBoardRefreshTrigger] = useState(0)
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false)
-  const [currentUsage, setCurrentUsage] = useState<{ boards: number; activeTasks: number; archivedTasks: number } | null>(null)
 
   // Configure sensors for better mobile support
   const mouseSensor = useSensor(MouseSensor, {
@@ -433,15 +432,6 @@ export function SupabaseKanbanBoard({ onUsageChange }: SupabaseKanbanBoardProps 
     const capCheck = await checkTaskCap(selectedBoardId, user.id)
     if (!capCheck.allowed) {
       logger.debug('Task cap reached, showing upgrade modal', capCheck)
-      // Fetch current usage for the modal
-      const usage = await getUserUsageStats(user.id)
-      if (usage) {
-        setCurrentUsage({
-          boards: usage.boards,
-          activeTasks: usage.activeTasks,
-          archivedTasks: usage.archivedTasks
-        })
-      }
       setUpgradeModalOpen(true)
       return
     }
@@ -976,8 +966,6 @@ export function SupabaseKanbanBoard({ onUsageChange }: SupabaseKanbanBoardProps 
         isOpen={upgradeModalOpen}
         onClose={() => setUpgradeModalOpen(false)}
         reason="task_limit"
-        currentUsage={currentUsage || undefined}
-        userEmail={user?.email || undefined}
       />
     </div>
   )

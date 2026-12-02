@@ -11,7 +11,7 @@ export default function TermsAndConditions() {
         <div className="max-w-4xl mx-auto bg-white dark:bg-gray-800 shadow-sm rounded-lg p-8 md:p-12">
           <div className="text-gray-900 dark:text-gray-100 [&_h1]:text-4xl [&_h1]:font-extrabold [&_h1]:mb-2 [&_h1]:leading-tight [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:mt-10 [&_h2]:mb-4 [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:mt-6 [&_h3]:mb-3 [&_p]:mb-4 [&_p]:leading-relaxed [&_ul]:mb-5 [&_ul]:pl-7 [&_ul]:list-disc [&_ul_ul]:mt-2 [&_ul_ul]:mb-2 [&_li]:mb-2 [&_li]:leading-relaxed [&_hr]:my-10 [&_hr]:border-gray-200 [&_hr]:dark:border-gray-700 [&_strong]:font-semibold [&_a]:text-blue-600 [&_a]:underline [&_a:hover]:text-blue-700">
           <h1>ThreeLanes — Terms of Service</h1>
-        <p><strong>Last updated:</strong> March 29, 2026</p>
+        <p><strong>Last updated:</strong> December 2, 2026</p>
 
         <p>These Terms of Service (&quot;<strong>Terms</strong>&quot;) are a legally binding agreement between you and <strong>Two Bees Consulting Ltd</strong> (Company No. 07750344), trading as <strong>ThreeLanes</strong>, with registered address at <strong>27 Mortimer Street, London, England, W1T 3BL</strong> (&quot;<strong>ThreeLanes</strong>,&quot; &quot;<strong>we</strong>,&quot; &quot;<strong>us</strong>,&quot; or &quot;<strong>our</strong>&quot;). By creating an account, accessing, or using ThreeLanes (the &quot;<strong>Service</strong>&quot;), you agree to these Terms.</p>
 
@@ -51,7 +51,7 @@ export default function TermsAndConditions() {
         <ul>
           <li><strong>Boards:</strong> up to <strong>100 boards per account</strong></li>
           <li><strong>Active tasks:</strong> up to <strong>1,000 active tasks per board</strong></li>
-          <li><strong>Features:</strong> everything in Free, plus Slack integration and priority email support</li>
+          <li><strong>Features:</strong> everything in Free, plus priority email support</li>
         </ul>
 
         <h3>3.3 Definitions</h3>

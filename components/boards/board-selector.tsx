@@ -26,7 +26,7 @@ import { Database } from '@/lib/supabase'
 import { logger } from '@/lib/logger'
 import { ValidationError } from '@/lib/validation'
 import { RateLimitError } from '@/lib/rate-limit'
-import { checkBoardCap, getUserUsageStats } from '@/lib/cap-enforcement'
+import { checkBoardCap } from '@/lib/cap-enforcement'
 import { useAuth } from '@/contexts/auth-context'
 import { UpgradeModal } from '@/components/upgrade-modal'
 
@@ -47,7 +47,6 @@ export function BoardSelector({ selectedBoardId, onBoardSelect, onBoardsChange, 
   const [newBoardDescription, setNewBoardDescription] = useState('')
   const [creating, setCreating] = useState(false)
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false)
-  const [currentUsage, setCurrentUsage] = useState<{ boards: number; activeTasks: number; archivedTasks: number } | null>(null)
   const { user } = useAuth()
 
   const loadBoards = useCallback(async () => {
@@ -99,16 +98,6 @@ export function BoardSelector({ selectedBoardId, onBoardSelect, onBoardsChange, 
     if (!capCheck.allowed) {
       // User has hit their board limit - show upgrade modal
       logger.debug('Board cap reached, showing upgrade modal', capCheck)
-
-      // Fetch current usage for the modal
-      const usage = await getUserUsageStats(user.id)
-      if (usage) {
-        setCurrentUsage({
-          boards: usage.boards,
-          activeTasks: usage.activeTasks,
-          archivedTasks: usage.archivedTasks
-        })
-      }
 
       setUpgradeModalOpen(true)
       return
@@ -258,8 +247,6 @@ export function BoardSelector({ selectedBoardId, onBoardSelect, onBoardsChange, 
         isOpen={upgradeModalOpen}
         onClose={() => setUpgradeModalOpen(false)}
         reason="board_limit"
-        currentUsage={currentUsage || undefined}
-        userEmail={user?.email || undefined}
       />
     </>
   )

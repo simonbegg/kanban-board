@@ -9,29 +9,25 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { usePaddle } from '@/components/paddle-provider'
-import {
-  Crown,
-  Layout,
-  CheckCircle,
-  Zap,
-  Users,
-  Star,
-  Slack
-} from 'lucide-react'
+import { FREE_FEATURES, PRO_FEATURES, PRO_PRICE_AMOUNT } from '@/lib/plans'
+import { Crown, Layout, CheckCircle } from 'lucide-react'
 
 export default function PricingPage() {
-  const { openCheckout, isLoaded } = usePaddle()
+  const { openCheckout, openPortal, plan, isLoaded } = usePaddle()
   const { user, loading } = useAuth()
   const router = useRouter()
 
+  const isPro = plan === 'pro'
+  const proButtonDisabled = loading || (!!user && (!isLoaded || plan === null))
+
   const handleUpgrade = () => {
     if (loading) return
-
-    if (user) {
-      openCheckout(user.email, user.id)
-    } else {
-      router.push('/signup?plan=pro')
+    if (isPro) {
+      openPortal()
+      return
     }
+    // Signed-out visitors are sent to /signup?plan=pro by openCheckout
+    openCheckout()
   }
 
   return (
@@ -64,18 +60,17 @@ export default function PricingPage() {
               <Separator className="my-6" />
 
               <div className="space-y-3">
-                <FeatureItem icon={<Layout className="w-4 h-4" />} text="1 board" />
-                <FeatureItem icon={<CheckCircle className="w-4 h-4" />} text="50 active tasks per board" />
-                <FeatureItem icon={<Users className="w-4 h-4" />} text="Email notifications" />
-                <FeatureItem icon={<Zap className="w-4 h-4" />} text="Task archiving" />
+                {FREE_FEATURES.map(f => (
+                  <FeatureItem key={f} icon={<CheckCircle className="w-4 h-4" />} text={f} />
+                ))}
               </div>
 
               <Button
                 variant="outline"
                 className="w-full mt-6"
-                asChild
+                onClick={() => router.push(user ? '/board' : '/signup')}
               >
-                <a href="/">Get Started Free</a>
+                {user ? 'Go to my board' : 'Get Started Free'}
               </Button>
             </CardContent>
           </Card>
@@ -93,26 +88,24 @@ export default function PricingPage() {
               <div className="text-center">
                 <Crown className="w-12 h-12 mx-auto mb-4 text-yellow-500" />
                 <h3 className="text-xl font-semibold mb-2">Pro</h3>
-                <p className="text-3xl font-bold mb-4">$6<span className="text-lg font-normal text-muted-foreground">/month</span></p>
+                <p className="text-3xl font-bold mb-4">{PRO_PRICE_AMOUNT}<span className="text-lg font-normal text-muted-foreground">/month</span></p>
                 <Badge variant="default" className="mb-4">Best Value</Badge>
               </div>
 
               <Separator className="my-6" />
 
               <div className="space-y-3">
-                <FeatureItem icon={<Layout className="w-4 h-4" />} text="Up to 100 boards" />
-                <FeatureItem icon={<CheckCircle className="w-4 h-4" />} text="1,000 active tasks per board" />
-                <FeatureItem icon={<Zap className="w-4 h-4" />} text="Task archiving" />
-                <FeatureItem icon={<Users className="w-4 h-4" />} text="Email notifications" />
-                <FeatureItem icon={<Slack className="w-4 h-4" />} text="Slack integration" />
-                <FeatureItem icon={<Star className="w-4 h-4" />} text="Priority email support" />
+                {PRO_FEATURES.map(f => (
+                  <FeatureItem key={f} icon={<CheckCircle className="w-4 h-4" />} text={f} />
+                ))}
               </div>
 
               <Button
                 className="w-full mt-6"
                 onClick={handleUpgrade}
+                disabled={proButtonDisabled}
               >
-                Upgrade to Pro
+                {isPro ? 'Manage billing' : 'Upgrade to Pro'}
               </Button>
             </CardContent>
           </Card>
@@ -128,11 +121,11 @@ export default function PricingPage() {
           <div className="space-y-4">
             <FAQItem
               question="Can I change my plan anytime?"
-              answer="Yes! You can upgrade or downgrade your plan at any time. Changes take effect immediately."
+              answer="Yes. Upgrading takes effect immediately. If you cancel, you keep Pro until the end of the period you've paid for, then move to Free."
             />
             <FAQItem
               question="What happens to my data if I downgrade?"
-              answer="If you downgrade from Pro to Free, you'll keep all your data but will need to delete extra boards (down to 1) and archive or remove tasks beyond 50 per board before creating new ones."
+              answer="Nothing is deleted. You keep all your boards and tasks, but you won't be able to create new boards or tasks beyond the Free limits until you're back under them."
             />
             <FAQItem
               question="Do you offer refunds?"
@@ -144,7 +137,7 @@ export default function PricingPage() {
             />
             <FAQItem
               question="Can I cancel anytime?"
-              answer="Yes. You can cancel your Pro subscription at any time via the Paddle customer portal. Your Pro access continues until the end of the current billing period."
+              answer="Yes. Choose Manage billing in your account menu to cancel, update your card or download invoices. Your Pro access continues until the end of the current billing period."
             />
           </div>
         </div>

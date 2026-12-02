@@ -27,12 +27,12 @@ function SigninPageContent() {
     const [error, setError] = useState<string | null>(null)
     const [loading, setLoading] = useState(false)
 
-    // Redirect if already logged in
+    // Redirect if already logged in (straight on to checkout for Pro intent)
     useEffect(() => {
         if (user && !authLoading) {
-            router.push('/board')
+            router.push(planIntent === 'pro' ? '/board?checkout=pro' : '/board')
         }
-    }, [user, authLoading, router])
+    }, [user, authLoading, router, planIntent])
 
     // Store plan intent in sessionStorage for use after OAuth redirect
     useEffect(() => {
@@ -53,12 +53,8 @@ function SigninPageContent() {
                 setError(result.error.message)
                 setLoading(false)
             } else {
-                // Success - redirect to board
-                if (planIntent === 'pro') {
-                    router.push('/board?upgrade=true')
-                } else {
-                    router.push('/board')
-                }
+                // Success - redirect to board (opens checkout for Pro intent)
+                router.push(planIntent === 'pro' ? '/board?checkout=pro' : '/board')
             }
         } catch (err) {
             setError('An unexpected error occurred')

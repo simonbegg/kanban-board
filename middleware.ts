@@ -33,8 +33,8 @@ export function middleware(request: NextRequest) {
     "Content-Security-Policy",
     [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.seline.com https://va.vercel-scripts.com https://cdn.paddle.com", // Allow Paddle scripts
-      "style-src 'self' 'unsafe-inline' https://cdn.paddle.com", // Allow Paddle styles
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.seline.com https://va.vercel-scripts.com https://cdn.paddle.com https://sandbox-cdn.paddle.com", // Allow Paddle scripts (live + sandbox)
+      "style-src 'self' 'unsafe-inline' https://cdn.paddle.com https://sandbox-cdn.paddle.com", // Allow Paddle styles (live + sandbox)
       "img-src 'self' data: https:",
       "font-src 'self' data:",
       "connect-src 'self' https://*.supabase.co https://*.seline.so https://*.seline.com https://vitals.vercel-insights.com https://*.paddle.com", // Allow Paddle API

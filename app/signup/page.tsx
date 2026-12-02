@@ -13,6 +13,7 @@ import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
 import { Chrome, Crown, CheckCircle } from 'lucide-react'
 import Link from 'next/link'
+import { PRO_FEATURES, PRO_PRICE_LABEL } from '@/lib/plans'
 
 function SignupPageContent() {
   const searchParams = useSearchParams()
@@ -29,12 +30,12 @@ function SignupPageContent() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  // Redirect if already logged in
+  // Redirect if already logged in (straight on to checkout for Pro intent)
   useEffect(() => {
     if (user && !authLoading) {
-      router.push('/board')
+      router.push(planIntent === 'pro' ? '/board?checkout=pro' : '/board')
     }
-  }, [user, authLoading, router])
+  }, [user, authLoading, router, planIntent])
 
   // Store plan intent in sessionStorage for use after OAuth redirect
   useEffect(() => {
@@ -56,12 +57,8 @@ function SignupPageContent() {
         setError(result.error.message)
         setLoading(false)
       } else {
-        // Success - redirect to board
-        if (planIntent === 'pro') {
-          router.push('/board?upgrade=true')
-        } else {
-          router.push('/board')
-        }
+        // Success - redirect to board (opens checkout for Pro intent)
+        router.push(planIntent === 'pro' ? '/board?checkout=pro' : '/board')
       }
     } catch (err) {
       setError('An unexpected error occurred')
@@ -115,7 +112,7 @@ function SignupPageContent() {
                   <Badge variant="secondary">Pro Plan Selected</Badge>
                 </div>
                 <CardDescription className="text-sm">
-                  You selected the Pro plan. You&apos;ll be able to confirm or change this after creating your account.
+                  Create your account, then complete your {PRO_PRICE_LABEL} subscription in the next step.
                 </CardDescription>
               </div>
             ) : (
@@ -211,22 +208,12 @@ function SignupPageContent() {
                   Pro plan includes:
                 </p>
                 <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-                  <div className="flex items-center gap-1">
-                    <CheckCircle className="h-3 w-3 text-green-500" />
-                    <span>Unlimited boards</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <CheckCircle className="h-3 w-3 text-green-500" />
-                    <span>Priority support</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <CheckCircle className="h-3 w-3 text-green-500" />
-                    <span>200k archived tasks</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <CheckCircle className="h-3 w-3 text-green-500" />
-                    <span>Unlimited retention</span>
-                  </div>
+                  {PRO_FEATURES.map(f => (
+                    <div key={f} className="flex items-center gap-1">
+                      <CheckCircle className="h-3 w-3 text-green-500" />
+                      <span>{f}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}

@@ -1,21 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import crypto from 'crypto'
+import {
+  HANDLED_EVENTS,
+  PaddleSubscriptionEvent,
+  entitlementFromEvent,
+  shouldApply,
+  verifyPaddleSignature,
+} from '@/lib/paddle-webhook'
 
 // ---------------------------------------------------------------------------
 // Paddle Billing webhook handler
 //
 // Required env vars:
-//   PADDLE_WEBHOOK_SECRET   — copied from Paddle dashboard → Notifications
-//   SUPABASE_SERVICE_ROLE_KEY — needed to write entitlements (bypasses RLS)
+//   PADDLE_WEBHOOK_SECRET     — Paddle dashboard → Developer tools → Notifications
+//   SUPABASE_SERVICE_ROLE_KEY — writes entitlements (bypasses RLS)
 //
-// Handled events:
-//   subscription.activated  → set plan = 'pro'
-//   subscription.updated    → set plan = 'pro' (handles reactivations)
-//   subscription.canceled   → set plan = 'free', clear subscription id
+// Subscribe the destination to: subscription.created, .activated, .updated,
+// .canceled, .past_due, .paused, .resumed
+//
+// The plan is derived from the subscription's *status* (active / trialing /
+// past_due → pro; paused / canceled → free), so every event type is handled
+// the same way and out-of-order delivery is safe (older events are ignored).
 // ---------------------------------------------------------------------------
 
-const PADDLE_WEBHOOK_SECRET = process.env.PADDLE_WEBHOOK_SECRET
+export const dynamic = 'force-dynamic'
 
 function createAdminClient() {
   return createClient(
@@ -25,132 +33,105 @@ function createAdminClient() {
   )
 }
 
-/**
- * Verify Paddle-Signature header.
- * Format: ts=<unix_timestamp>;h1=<hmac_sha256_hex>
- * HMAC message: "<timestamp>:<raw_body>"
- */
-function verifySignature(rawBody: string, signatureHeader: string): boolean {
-  if (!PADDLE_WEBHOOK_SECRET) {
+function isSignatureValid(rawBody: string, header: string): boolean {
+  const secret = process.env.PADDLE_WEBHOOK_SECRET
+  if (!secret) {
     if (process.env.NODE_ENV === 'production') {
       console.error('PADDLE_WEBHOOK_SECRET is required in production')
       return false
     }
-
-    // No secret configured: skip verification only outside production.
     console.warn('PADDLE_WEBHOOK_SECRET not set; skipping signature verification outside production')
     return true
   }
-
-  const parts: Record<string, string> = {}
-  for (const segment of signatureHeader.split(';')) {
-    const idx = segment.indexOf('=')
-    if (idx !== -1) {
-      parts[segment.slice(0, idx)] = segment.slice(idx + 1)
-    }
-  }
-
-  const timestamp = parts['ts']
-  const receivedHash = parts['h1']
-  if (!timestamp || !receivedHash) return false
-
-  const expected = crypto
-    .createHmac('sha256', PADDLE_WEBHOOK_SECRET)
-    .update(`${timestamp}:${rawBody}`)
-    .digest('hex')
-
-  try {
-    return crypto.timingSafeEqual(
-      Buffer.from(receivedHash, 'hex'),
-      Buffer.from(expected, 'hex'),
-    )
-  } catch {
-    return false
-  }
+  return verifyPaddleSignature(rawBody, header, secret)
 }
 
 export async function POST(request: NextRequest) {
   const rawBody = await request.text()
   const signatureHeader = request.headers.get('Paddle-Signature') ?? ''
 
-  if (!verifySignature(rawBody, signatureHeader)) {
+  if (!isSignatureValid(rawBody, signatureHeader)) {
     console.error('Paddle webhook: invalid signature')
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 
-  let event: any
+  let event: PaddleSubscriptionEvent
   try {
     event = JSON.parse(rawBody)
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
-  const eventType: string = event?.event_type ?? ''
-  const data = event?.data ?? {}
+  const eventType = event.event_type ?? ''
+  if (!HANDLED_EVENTS.has(eventType)) {
+    return NextResponse.json({ received: true, note: 'Event type not handled' })
+  }
+
+  const update = entitlementFromEvent(event)
+  if (!update) {
+    console.error('Paddle webhook: malformed subscription payload', { eventType, eventId: event.event_id })
+    return NextResponse.json({ received: true, note: 'Malformed payload' })
+  }
 
   const supabase = createAdminClient()
 
-  // -------------------------------------------------------------------------
-  // subscription.activated / subscription.updated → upgrade to Pro
-  // -------------------------------------------------------------------------
-  if (eventType === 'subscription.activated' || eventType === 'subscription.updated') {
-    const subscriptionId: string = data.id ?? ''
-
-    // The checkout passes custom_data.userId — see paddle-provider.tsx.
-    const userId: string | undefined = data.custom_data?.userId
-
-    if (!userId) {
-      console.error('Paddle webhook: no userId in custom_data', { eventType, subscriptionId })
-      // Return 200 so Paddle doesn't keep retrying; log for manual follow-up.
-      return NextResponse.json({ warning: 'No userId in custom_data — entitlement not updated' })
-    }
-
-    const { error } = await supabase
+  // Identify the user: custom_data.userId (set at checkout), falling back to
+  // an existing row holding this subscription id.
+  let userId = event.data?.custom_data?.userId
+  if (!userId) {
+    const { data: bySub, error } = await supabase
       .from('entitlements')
-      .upsert(
-        {
-          user_id: userId,
-          plan: 'pro',
-          paddle_subscription_id: subscriptionId,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'user_id' },
-      )
-
+      .select('user_id')
+      .eq('paddle_subscription_id', update.paddle_subscription_id)
+      .maybeSingle()
     if (error) {
-      console.error('Paddle webhook: failed to upsert entitlement', error)
+      console.error('Paddle webhook: lookup by subscription failed', error)
       return NextResponse.json({ error: 'DB error' }, { status: 500 })
     }
-
-    console.log(`Paddle webhook: upgraded user ${userId} to Pro (sub ${subscriptionId})`)
-    return NextResponse.json({ received: true })
+    userId = bySub?.user_id
   }
 
-  // -------------------------------------------------------------------------
-  // subscription.canceled → downgrade to Free
-  // Note: Paddle uses American English "canceled" (one l) in event names.
-  // -------------------------------------------------------------------------
-  if (eventType === 'subscription.canceled') {
-    const subscriptionId: string = data.id ?? ''
-
-    const { error } = await supabase
-      .from('entitlements')
-      .update({
-        plan: 'free',
-        paddle_subscription_id: null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('paddle_subscription_id', subscriptionId)
-
-    if (error) {
-      console.error('Paddle webhook: failed to downgrade entitlement', error)
-      return NextResponse.json({ error: 'DB error' }, { status: 500 })
-    }
-
-    console.log(`Paddle webhook: downgraded subscription ${subscriptionId} to Free`)
-    return NextResponse.json({ received: true })
+  if (!userId) {
+    // Nothing we can map this to. 200 so Paddle doesn't retry forever; the log
+    // line is the trigger for manual follow-up (admin → grant Pro).
+    console.error('Paddle webhook: could not identify user', {
+      eventType,
+      eventId: event.event_id,
+      subscriptionId: update.paddle_subscription_id,
+      customerId: update.paddle_customer_id,
+    })
+    return NextResponse.json({ received: true, warning: 'User not identified' })
   }
 
-  // Unknown event type — acknowledge receipt so Paddle doesn't retry.
-  return NextResponse.json({ received: true, note: 'Event type not handled' })
+  const { data: existing, error: readError } = await supabase
+    .from('entitlements')
+    .select('plan, paddle_subscription_id, paddle_event_at')
+    .eq('user_id', userId)
+    .maybeSingle()
+
+  if (readError) {
+    console.error('Paddle webhook: failed to read entitlement', readError)
+    return NextResponse.json({ error: 'DB error' }, { status: 500 })
+  }
+
+  if (!shouldApply(existing, update)) {
+    console.log('Paddle webhook: ignoring stale/superseded event', {
+      eventType, eventId: event.event_id, userId, subscriptionId: update.paddle_subscription_id,
+    })
+    return NextResponse.json({ received: true, note: 'Stale event ignored' })
+  }
+
+  const { error: writeError } = await supabase
+    .from('entitlements')
+    .upsert({ user_id: userId, ...update }, { onConflict: 'user_id' })
+
+  if (writeError) {
+    console.error('Paddle webhook: failed to upsert entitlement', writeError)
+    return NextResponse.json({ error: 'DB error' }, { status: 500 })
+  }
+
+  console.log(
+    `Paddle webhook: ${eventType} → user ${userId} plan=${update.plan} status=${update.subscription_status} (sub ${update.paddle_subscription_id})`,
+  )
+  return NextResponse.json({ received: true })
 }

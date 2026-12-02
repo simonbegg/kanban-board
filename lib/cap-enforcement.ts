@@ -134,7 +134,8 @@ export async function checkTaskCap(boardId: string, userId: string): Promise<Cap
 
 /**
  * Get full usage statistics for display in the UI.
- * Auto-creates a free entitlement row on first call.
+ * A missing entitlements row means Free (rows are written only by the
+ * service role — Paddle webhook / admin routes).
  */
 export async function getUserUsageStats(userId: string): Promise<UsageStats | null> {
   const supabase = createClientComponentClient<Database>()
@@ -151,17 +152,6 @@ export async function getUserUsageStats(userId: string): Promise<UsageStats | nu
   }
 
   const plan: Plan = entitlement?.plan === 'pro' ? 'pro' : 'free'
-
-  // Auto-create a free entitlement row on first use so all subsequent queries
-  // have a row to read without needing to handle the missing case everywhere.
-  if (!entitlement) {
-    const { error: insertError } = await supabase
-      .from('entitlements')
-      .insert({ user_id: userId, plan: 'free' })
-    if (insertError) {
-      console.warn('Could not create default entitlement:', insertError)
-    }
-  }
 
   const limits = PLAN_LIMITS[plan]
 

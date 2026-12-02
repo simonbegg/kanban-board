@@ -6,15 +6,12 @@ import { useEffect, useState, Suspense } from "react"
 import { UserMenu } from "@/components/auth/user-menu"
 import { SupabaseKanbanBoard } from "@/components/supabase-kanban-board"
 import { ThemeToggle } from "@/components/theme-toggle"
-import { SlackIntegration } from "@/components/slack-integration"
 import { EmailSettings } from "@/components/email-settings"
 import { UsageMeter } from "@/components/usage-meter"
-import { CapWarning } from "@/components/cap-warning"
-import { UpgradeModal } from "@/components/upgrade-modal"
-import { CancelSubscriptionDialog } from "@/components/cancel-subscription-dialog"
 import { ExportDataButtons } from "@/components/export-data-buttons"
-import { ResolveOverlimitWizard } from "@/components/resolve-overlimit-wizard"
-import { Layers, SquareKanban, Settings } from "lucide-react"
+import { usePaddle } from "@/components/paddle-provider"
+import { PRO_PRICE_LABEL } from "@/lib/plans"
+import { Crown, Settings } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import Image from 'next/image'
 import {
@@ -28,10 +25,7 @@ function BoardPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false)
-  const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
-  const [resolveWizardOpen, setResolveWizardOpen] = useState(false)
-  const [selectedBoard, setSelectedBoard] = useState<string | null>(null)
+  const { plan, planVersion, isLoaded: paddleLoaded, openCheckout } = usePaddle()
 
   useEffect(() => {
     if (!loading && !user) {
@@ -44,25 +38,17 @@ function BoardPageContent() {
     }
   }, [user, loading, router])
 
-  // Open upgrade modal from:
-  //  ?upgrade=true   — legacy links (e.g. cap-warning buttons)
-  //  ?upgraded=true  — Paddle success redirect
-  //  sessionStorage plan_intent='pro' — set by pricing page CTA
+  // Go straight to checkout when the user arrived intending to buy Pro:
+  //  ?checkout=pro                     — set by /signup and /signin with ?plan=pro
+  //  sessionStorage plan_intent='pro'  — survives the Google OAuth round-trip
   useEffect(() => {
-    const planIntent = sessionStorage.getItem('plan_intent')
-    const shouldUpgrade =
-      searchParams.get('upgrade') === 'true' ||
-      searchParams.get('upgraded') === 'true' ||
-      planIntent === 'pro'
-
-    if (shouldUpgrade) {
-      setUpgradeModalOpen(true)
-      if (planIntent) sessionStorage.removeItem('plan_intent')
-      if (searchParams.get('upgrade') === 'true' || searchParams.get('upgraded') === 'true') {
-        router.replace('/board')
-      }
-    }
-  }, [searchParams, router])
+    if (!user || !plan || !paddleLoaded) return
+    const intent = searchParams.get('checkout') === 'pro' || sessionStorage.getItem('plan_intent') === 'pro'
+    if (!intent) return
+    sessionStorage.removeItem('plan_intent')
+    if (searchParams.get('checkout')) router.replace('/board')
+    if (plan === 'free') openCheckout()
+  }, [user, plan, paddleLoaded, searchParams, router, openCheckout])
 
   if (loading) {
     return (
@@ -105,8 +91,23 @@ function BoardPageContent() {
 
           </div>
           <div className="flex items-center gap-4">
+            {plan === 'free' && (
+              <Button size="sm" onClick={openCheckout} className="gap-1.5">
+                <Crown className="h-4 w-4" />
+                <span className="hidden sm:inline">Upgrade, {PRO_PRICE_LABEL}</span>
+                <span className="sm:hidden">Upgrade</span>
+              </Button>
+            )}
+
             {/* Usage Meter */}
-            {user && <UsageMeter userId={user.id} compact={true} />}
+            {user && (
+              <UsageMeter
+                userId={user.id}
+                compact={true}
+                onUpgradeClick={openCheckout}
+                refreshTrigger={planVersion}
+              />
+            )}
 
             <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
               <PopoverTrigger asChild>
@@ -125,23 +126,6 @@ function BoardPageContent() {
                     <ExportDataButtons variant="buttons" />
                   </div>
 
-                  {/* Danger Zone - Cancel Subscription */}
-                  <div className="border-t pt-4">
-                    <h3 className="font-semibold mb-2 text-destructive">Danger Zone</h3>
-                    <p className="text-sm text-muted-foreground mb-2">
-                      Cancel your Pro subscription and return to Free plan
-                    </p>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => {
-                        setSettingsOpen(false)
-                        setCancelDialogOpen(true)
-                      }}
-                    >
-                      Cancel Pro Subscription
-                    </Button>
-                  </div>
                 </div>
               </PopoverContent>
             </Popover>
@@ -158,29 +142,6 @@ function BoardPageContent() {
         </div>
       </main>
 
-      {/* Modals */}
-      {user && (
-        <>
-          <UpgradeModal
-            isOpen={upgradeModalOpen}
-            onClose={() => setUpgradeModalOpen(false)}
-            userEmail={user.email}
-            userId={user.id}
-          />
-          <CancelSubscriptionDialog
-            open={cancelDialogOpen}
-            onOpenChange={setCancelDialogOpen}
-            onSuccess={() => window.location.reload()}
-            periodEnd={null}
-          />
-          <ResolveOverlimitWizard
-            open={resolveWizardOpen}
-            onOpenChange={setResolveWizardOpen}
-            userId={user.id}
-            onComplete={() => window.location.reload()}
-          />
-        </>
-      )}
     </div>
   )
 }

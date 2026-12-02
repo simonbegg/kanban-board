@@ -229,9 +229,9 @@ export default function Home() {
               <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
                 <Zap className="h-8 w-8 text-primary" />
               </div>
-              <h3 className="text-xl font-semibold mb-2">Unlimited Boards</h3>
+              <h3 className="text-xl font-semibold mb-2">Room to Grow</h3>
               <p className="text-muted-foreground">
-                Create as many boards as you need. Organise in the way that makes sense for you.
+                Start free with one board. Go Pro for up to 100 boards when you need more.
               </p>
             </div>
           </div>

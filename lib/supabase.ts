@@ -206,18 +206,33 @@ export type Database = {
           user_id: string
           plan: string
           paddle_subscription_id: string | null
+          paddle_customer_id: string | null
+          subscription_status: string | null
+          current_period_end: string | null
+          cancel_at_period_end: boolean | null
+          paddle_event_at: string | null
           updated_at: string
         }
         Insert: {
           user_id: string
           plan?: string
           paddle_subscription_id?: string | null
+          paddle_customer_id?: string | null
+          subscription_status?: string | null
+          current_period_end?: string | null
+          cancel_at_period_end?: boolean | null
+          paddle_event_at?: string | null
           updated_at?: string
         }
         Update: {
           user_id?: string
           plan?: string
           paddle_subscription_id?: string | null
+          paddle_customer_id?: string | null
+          subscription_status?: string | null
+          current_period_end?: string | null
+          cancel_at_period_end?: boolean | null
+          paddle_event_at?: string | null
           updated_at?: string
         }
       }

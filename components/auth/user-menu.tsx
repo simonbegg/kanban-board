@@ -3,6 +3,8 @@
 import { useAuth } from '@/contexts/auth-context'
 import { useRouter } from 'next/navigation'
 import { isAdminEmail } from '@/lib/admin'
+import { usePaddle } from '@/components/paddle-provider'
+import { PRO_PRICE_LABEL } from '@/lib/plans'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -13,11 +15,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { LogOut, ShieldCheck } from 'lucide-react'
+import { CreditCard, Crown, LogOut, ShieldCheck } from 'lucide-react'
 
 export function UserMenu() {
   const { user, signOut } = useAuth()
   const router = useRouter()
+  const { plan, openCheckout, openPortal } = usePaddle()
 
   if (!user) return null
 
@@ -53,6 +56,19 @@ export function UserMenu() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {plan === 'pro' && (
+          <DropdownMenuItem onClick={() => openPortal()}>
+            <CreditCard className="mr-2 h-4 w-4" />
+            <span>Manage billing</span>
+          </DropdownMenuItem>
+        )}
+        {plan === 'free' && (
+          <DropdownMenuItem onClick={() => openCheckout()}>
+            <Crown className="mr-2 h-4 w-4 text-yellow-500" />
+            <span>Upgrade to Pro, {PRO_PRICE_LABEL}</span>
+          </DropdownMenuItem>
+        )}
+        {plan && <DropdownMenuSeparator />}
         {isAdmin && (
           <>
             <DropdownMenuItem onClick={() => router.push('/admin')}>
