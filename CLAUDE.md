@@ -82,7 +82,9 @@ NEXT_PUBLIC_ADMIN_EMAIL=            # Optional single extra admin address — ad
 NODE_ENV=
 ```
 
-The old `NEXT_PUBLIC_SUPABASE_*` / `SUPABASE_SERVICE_ROLE_KEY` vars are only used by the one-off `scripts/copy-supabase-to-neon.mjs`.
+The Supabase env vars were removed from Vercel and `.env.local` on 2026-12-02. The one-off `scripts/copy-supabase-to-neon.mjs` needs `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` set again to re-run.
+
+Vercel: Production uses live Paddle values; Preview/Development keep the old sandbox `PADDLE_WEBHOOK_SECRET` and have no other Paddle vars. Local `.env.local` uses sandbox Paddle values (but a live `PADDLE_API_KEY`, so Manage billing won't work locally).
 
 Local dev against a throwaway branch: `neon checkout dev --create --no-env-pull && neon env pull --branch dev --file .env.development.local -s postgres,auth,data-api`, then `neon checkout production --no-env-pull` so `.neon` points back at production. `next dev` loads `.env.development.local` over `.env.local`.
 
@@ -290,7 +292,7 @@ pnpm test:coverage     # With coverage report
 6. **No realtime** — board data is fetched on load only; no live collaboration.
 7. **Admin check is an explicit email allowlist** — `lib/admin.ts` matches `ADMIN_ADDRESSES` plus optional `NEXT_PUBLIC_ADMIN_EMAIL`; domain matching was removed. Server routes also require `emailVerified`. Update `ADMIN_ADDRESSES` if admins change.
 8. **Supabase leftovers** — `supabase/migrations/` and the `SUPABASE_*` env vars are historical. The Supabase project (`ohmvgoowdrsjebnvanih`) still holds the pre-migration data; decommission it once all users have signed in to Neon. Unused Supabase tables (`admin_audit_log`, `export_tokens`, `subscription_events`) were not migrated.
-9. **Stale docs** — most root-level `*.md` files (PHASE_*, *_FIX*, PADDLE_*, APP_GATING, SIGNUP_AND_UPGRADE_FLOW, SETUP, README, SECURITY) are historical and disagree with the code (e.g. Free = 100 tasks, `/app`, `plan_status`). Treat this file and the source as authoritative.
+9. **Docs** — the only docs are this file, `README.md`, `docs/BILLING_RUNBOOK.md`, `docs/INTEGRATIONS.md` (Resend + Slack setup) and `test/README.md`. ~65 historical root `*.md` progress/fix notes were deleted on 2026-12-02 (still in git history before that date); don't recreate per-task progress files. The only agent skill copy kept is `.claude/skills/supabase-postgres-best-practices` (generic Postgres advice).
 10. **`vercel.json` cron points at a missing route** — `/api/cron/prune-archives` does not exist (404 nightly). Remove it or implement it.
 
 ---
@@ -302,13 +304,13 @@ Outstanding work items, roughly in priority order:
 ### 🔴 Must do before scaling production traffic
 
 - [x] **Move to Neon** — done 2026-12-02 (schema + RLS, data copied, Neon Auth, Data API, server SQL). `entitlements` is read-only for users
-- [ ] **Deploy the Neon build** — Vercel env: `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_DATA_API_URL`, `NEON_AUTH_COOKIE_SECRET`; `neon neon-auth domain add https://<prod-domain>` (trusted domain for OAuth/redirects)
+- [x] **Deploy the Neon build** — done 2026-12-02: Neon vars set in Vercel Production + Preview (Preview uses the production DB/auth); Neon Auth trusts `https://www.threelanes.app` and `https://threelanes.app` (not `*.vercel.app` previews)
 - [ ] **Neon Auth production setup** — custom SMTP (shared sender is for getting started), own Google OAuth credentials (redirect `{NEON_AUTH_BASE_URL}/callback/google`); consider turning on sign-up email verification
 - [ ] **Tell existing users** — passwords didn't migrate: sign in with Google or sign up again with the same email (then verify by code) to get their boards back
 - [x] **Update pricing/terms/refund pages** — done; Free = 1 board / 50 tasks, Pro = 100 boards / 1,000 tasks
 - [x] **Forgot password flow** — done; emailed 6-digit code (Neon Auth email OTP) on `/auth/reset-password`
 - [x] **Delete debug routes** — done in the working tree (`/api/debug`, `/api/debug-boards`, `/api/test`, `/api/auth/init`, legacy `/api/billing/webhook`); commit and deploy the deletions
-- [ ] **Paddle live config + Vercel env vars** — follow the go-live checklist in `docs/BILLING_RUNBOOK.md` (live client token, price ID, API key, webhook destination + secret, default payment link, `NEXT_PUBLIC_PADDLE_ENVIRONMENT=production`), plus `RESEND_API_KEY`, `CRON_SECRET`
+- [x] **Paddle live config + Vercel env vars** — done 2026-12-02: live product `pro_01m8vp0ahzabqqytf7hq6ej0vk`, price `pri_01m8vp0amrkrckjhxabyzbn2rw` ($6/mo), client token, webhook destination `ntfset_01m8vp0pfjwmpswzzgpbt1fxyw` → `https://www.threelanes.app/api/paddle/webhook` (signature verified with a Paddle simulation), default payment link `/pricing`, API key; all set in Vercel Production. Check Paddle → Notifications for older destinations and deactivate them
 - [ ] **Fix `vercel.json` cron** — remove or implement `/api/cron/prune-archives`
 
 ### 🟠 Important / correctness
@@ -319,7 +321,7 @@ Outstanding work items, roughly in priority order:
 
 ### 🟡 Code quality / tech debt
 
-- [ ] **Clean up stale root docs** — ~65 historical `.md` files at the repo root (all `ADMIN_*`, `PHASE_*`, `*_FIX*`, `FINAL_*`, `TESTING_*`, `PADDLE_*` progress/resume files, etc.) are stale and contradict the code; delete or move to an `archive/` folder. Also remove the nested `.claude/worktrees/objective-kepler` copy, and rewrite `README.md` (still v0 boilerplate)
+- [x] **Clean up stale root docs** — done 2026-12-02: historical root `.md` files, old feature notes in `docs/`, duplicate skill copies (`.agents/`, `.augment/`, `.windsurf/`) and the `objective-kepler` worktree removed; `README.md` rewritten; Slack/Resend setup consolidated into `docs/INTEGRATIONS.md`
 - [ ] **Pin `@dnd-kit` versions** — all dnd-kit packages currently use `"latest"`, which can cause silent breakage after a fresh install; pin to the currently installed versions
 
 ### 🟢 Nice to have

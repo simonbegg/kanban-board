@@ -46,8 +46,7 @@ const requiredFiles = [
   'lib/validation.ts',
   'lib/rate-limit.ts',
   'lib/logger.ts',
-  'middleware.ts',
-  'SECURITY.md'
+  'proxy.ts'
 ];
 
 let allFilesExist = true;

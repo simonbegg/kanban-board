@@ -1,237 +1,45 @@
-# Test Suite Documentation
+# Tests
 
-## Overview
-
-This project uses **Vitest** and **React Testing Library** for comprehensive unit and integration testing.
-
-## Running Tests
+Vitest + React Testing Library, jsdom environment. Config: `vitest.config.ts`; global setup (jest-dom matchers, cleanup, `next/navigation` mock): `test/setup.ts`.
 
 ```bash
-# Run all tests
-pnpm test
-
-# Run tests in watch mode
-pnpm test
-
-# Run tests with UI
-pnpm test:ui
-
-# Generate coverage report
-pnpm test:coverage
+pnpm test              # run all tests
+pnpm test:ui           # Vitest browser UI
+pnpm test:coverage     # v8 coverage report
 ```
 
-## Test Structure
+CI (`.github/workflows/test.yml`) runs the tests and coverage on every push and pull request to `main`.
 
-```
-├── components/
-│   ├── kanban-card.test.tsx           # KanbanCard component tests
-│   ├── add-task-dialog.test.tsx       # AddTaskDialog component tests
-│   └── board-selector.test.tsx        # BoardSelector component tests
-├── contexts/
-│   └── auth-context.test.tsx          # Authentication context tests
-├── lib/
-│   ├── api/
-│   │   └── boards.test.ts             # Board API functions tests
-│   └── utils.test.ts                  # Utility functions tests
-└── test/
-    ├── setup.ts                       # Test configuration
-    └── README.md                      # This file
-```
+## Where tests live
 
-## Test Coverage
+Tests sit next to the code they cover:
 
-Our test suite covers:
+| File | Covers |
+|---|---|
+| `components/kanban-card.test.tsx` | Card rendering and interactions |
+| `components/add-task-dialog.test.tsx` | Task form, validation, character limits |
+| `components/board-selector.test.tsx` | Board loading, selection, creation |
+| `contexts/auth-context.test.tsx` | Neon Auth context: bootstrap, sign in/up/out |
+| `lib/api/boards.test.ts` | Board helpers |
+| `lib/paddle-webhook.test.ts` | Webhook signature check, status → plan, event ordering |
+| `lib/utils.test.ts` | `cn()` |
+| `test/integration/kanban-board-flow.test.tsx` | Placeholder for an end-to-end board flow |
 
-### Components
-- ✅ **KanbanCard** - Task card rendering, interactions, category display
-- ✅ **AddTaskDialog** - Task creation, form validation, character limits
-- ✅ **BoardSelector** - Board loading, selection, creation
-
-### Contexts
-- ✅ **AuthContext** - Authentication state, sign in/up/out, session management
-
-### API Functions
-- ✅ **Board API** - CRUD operations for boards, columns, and tasks
-- ✅ **Utils** - Class name merging, Tailwind utilities
-
-## Writing Tests
-
-### Component Test Example
-
-```typescript
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
-import { MyComponent } from './my-component'
-
-describe('MyComponent', () => {
-  it('renders correctly', () => {
-    render(<MyComponent />)
-    expect(screen.getByText('Hello')).toBeInTheDocument()
-  })
-  
-  it('handles user interaction', () => {
-    const onClick = vi.fn()
-    render(<MyComponent onClick={onClick} />)
-    
-    fireEvent.click(screen.getByRole('button'))
-    expect(onClick).toHaveBeenCalled()
-  })
-})
-```
-
-### API Test Example
-
-```typescript
-import { describe, it, expect, vi } from 'vitest'
-import { myApiFunction } from './my-api'
-
-vi.mock('@/lib/supabase', () => ({
-  createClient: vi.fn(() => mockSupabaseClient),
-}))
-
-describe('myApiFunction', () => {
-  it('calls Supabase correctly', async () => {
-    const result = await myApiFunction('param')
-    expect(result).toBeDefined()
-  })
-})
-```
+Known failures: 7 in `board-selector.test.tsx` and 2 in `add-task-dialog.test.tsx` predate the move to Neon.
 
 ## Mocking
 
-### Supabase Client
+Mock at the module boundary, not the network:
 
-```typescript
-vi.mock('@/lib/supabase', () => ({
-  createClient: vi.fn(() => ({
-    from: vi.fn(() => ({
-      select: vi.fn().mockReturnThis(),
-      insert: vi.fn().mockReturnThis(),
-      // ... other methods
-    })),
-  })),
-}))
-```
+- **Data layer:** mock `@/lib/api/boards` (or other `lib/api/*` helpers) in component tests, as `board-selector.test.tsx` does. For code that calls the Data API directly, mock `@/lib/db`'s `createClient()` to return an object with the `.from()/.rpc()` chain you need.
+- **Auth:** mock `@/lib/auth/client` (`authClient`, `clearAccessToken`, `toAppUser`), as `auth-context.test.tsx` does. Stub `fetch` for `/api/account/bootstrap`.
+- **Server routes:** mock `@/lib/db-server` (`sql`) and `@/lib/auth/server` (`getSessionUser` / `getAdminUser`).
+- **Drag and drop:** mock `@dnd-kit/sortable` and `@dnd-kit/utilities`, as `kanban-card.test.tsx` does.
 
-### Next.js Router
+Define `vi.mock()` calls before importing the module under test (or use `vi.hoisted` for shared mock objects).
 
-Next.js router is automatically mocked in `test/setup.ts`:
+## Conventions
 
-```typescript
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({
-    push: vi.fn(),
-    replace: vi.fn(),
-    // ... other methods
-  }),
-}))
-```
-
-## Best Practices
-
-### 1. Test User Behavior, Not Implementation
-```typescript
-// ❌ Bad
-expect(component.state.count).toBe(1)
-
-// ✅ Good
-expect(screen.getByText('Count: 1')).toBeInTheDocument()
-```
-
-### 2. Use User Events
-```typescript
-import userEvent from '@testing-library/user-event'
-
-// ✅ Good - simulates real user interaction
-const user = userEvent.setup()
-await user.type(input, 'Hello')
-await user.click(button)
-```
-
-### 3. Use Semantic Queries
-```typescript
-// ✅ Good - accessible and maintainable
-screen.getByRole('button', { name: /submit/i })
-screen.getByLabelText(/email/i)
-screen.getByText(/welcome/i)
-
-// ❌ Avoid - brittle
-screen.getByTestId('submit-btn')
-```
-
-### 4. Clean Up After Each Test
-Cleanup is automatic with our setup in `test/setup.ts`:
-
-```typescript
-afterEach(() => {
-  cleanup()
-})
-```
-
-### 5. Mock External Dependencies
-Always mock:
-- API calls (Supabase)
-- Next.js routing
-- Third-party libraries
-- Browser APIs
-
-### 6. Test Accessibility
-```typescript
-// Check ARIA labels
-expect(screen.getByRole('button')).toHaveAccessibleName('Submit')
-
-// Check keyboard navigation
-await user.tab()
-expect(button).toHaveFocus()
-```
-
-## Coverage Goals
-
-- **Statements**: > 80%
-- **Branches**: > 75%
-- **Functions**: > 80%
-- **Lines**: > 80%
-
-## Continuous Integration
-
-Tests run automatically on:
-- Push to main branch
-- Pull requests
-- Pre-commit hooks (if configured)
-
-## Troubleshooting
-
-### Tests Timing Out
-Increase timeout in `vitest.config.ts`:
-
-```typescript
-export default defineConfig({
-  test: {
-    testTimeout: 10000,
-  },
-})
-```
-
-### Mock Not Working
-Ensure mocks are defined before imports:
-
-```typescript
-vi.mock('./module')
-import { function } from './module' // Import after mock
-```
-
-### Async Tests Failing
-Always use `waitFor` for async operations:
-
-```typescript
-await waitFor(() => {
-  expect(screen.getByText('Loaded')).toBeInTheDocument()
-})
-```
-
-## Resources
-
-- [Vitest Documentation](https://vitest.dev/)
-- [React Testing Library](https://testing-library.com/react)
-- [Testing Library Queries](https://testing-library.com/docs/queries/about)
-- [Common Mistakes](https://kentcdodds.com/blog/common-mistakes-with-react-testing-library)
+- Query by role, label or text (`getByRole('button', { name: /save/i })`); use test ids only when nothing else fits.
+- Use `@testing-library/user-event` for interactions and `waitFor` / `findBy*` for anything async.
+- Test what the user sees, not component internals.
