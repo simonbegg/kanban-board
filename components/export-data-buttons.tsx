@@ -11,104 +11,68 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Download, FileText, FileJson, Loader2, CheckCircle, AlertTriangle } from 'lucide-react'
+import { Download, FileText, FileJson, Loader2, AlertTriangle } from 'lucide-react'
+
+type ExportFormat = 'csv' | 'json'
 
 interface ExportDataButtonsProps {
+  /** When set, the CSV covers only this board; otherwise all boards. */
   boardId?: string
   boardTitle?: string
   variant?: 'dropdown' | 'buttons'
 }
 
-export function ExportDataButtons({ 
-  boardId, 
-  boardTitle,
-  variant = 'dropdown' 
-}: ExportDataButtonsProps) {
-  const [loading, setLoading] = useState(false)
-  const [exportType, setExportType] = useState<'board_csv' | 'account_json' | null>(null)
-  const [result, setResult] = useState<{
-    success: boolean
-    downloadUrl?: string
-    token?: string
-    error?: string
-  } | null>(null)
+function filenameFrom(response: Response, fallback: string) {
+  const match = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)
+  return match?.[1] ?? fallback
+}
 
-  const handleExport = async (type: 'board_csv' | 'account_json') => {
-    setLoading(true)
-    setExportType(type)
-    setResult(null)
+export function ExportDataButtons({ boardId, boardTitle, variant = 'dropdown' }: ExportDataButtonsProps) {
+  const [loading, setLoading] = useState<ExportFormat | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
+  const csvLabel = boardId ? 'Export board as CSV' : 'Export tasks as CSV'
+  const csvHint = boardId ? boardTitle || 'Current board' : 'All boards, one row per task'
+
+  const handleExport = async (format: ExportFormat) => {
+    setLoading(format)
+    setError(null)
     try {
-      const body: any = { type }
-      if (type === 'board_csv' && boardId) {
-        body.boardId = boardId
-      }
+      const params = new URLSearchParams({ format })
+      if (format === 'csv' && boardId) params.set('boardId', boardId)
 
-      const response = await fetch('/api/export/request', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body)
-      })
-
-      const data = await response.json()
-
+      const response = await fetch(`/api/export?${params}`, { cache: 'no-store' })
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to create export')
+        const data = await response.json().catch(() => null)
+        throw new Error(data?.error || 'Export failed. Please try again.')
       }
 
-      setResult({
-        success: true,
-        downloadUrl: data.downloadUrl,
-        token: data.token
-      })
-
-      // Auto-download after a short delay
-      if (data.downloadUrl) {
-        setTimeout(() => {
-          window.location.href = data.downloadUrl
-        }, 1000)
-      }
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filenameFrom(response, `threelanes-export.${format}`)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (err) {
-      setResult({
-        success: false,
-        error: (err as Error).message
-      })
+      setError((err as Error).message)
     } finally {
-      setLoading(false)
+      setLoading(null)
     }
   }
 
-  const renderExportStatus = () => {
-    if (!result) return null
+  const status = error && (
+    <Alert variant="destructive" className="mt-4">
+      <AlertTriangle className="h-4 w-4" />
+      <AlertDescription>{error}</AlertDescription>
+    </Alert>
+  )
 
-    if (result.success) {
-      return (
-        <Alert className="mt-4 border-green-500 bg-green-50 dark:bg-green-950">
-          <CheckCircle className="h-4 w-4 text-green-600" />
-          <AlertDescription className="text-green-900 dark:text-green-100">
-            Export ready! Your download should start automatically.
-            {result.downloadUrl && (
-              <Button 
-                variant="link" 
-                className="ml-2 p-0 h-auto text-green-700 dark:text-green-300"
-                onClick={() => window.location.href = result.downloadUrl!}
-              >
-                Click here if it doesn't start
-              </Button>
-            )}
-          </AlertDescription>
-        </Alert>
-      )
-    }
-
-    return (
-      <Alert variant="destructive" className="mt-4">
-        <AlertTriangle className="h-4 w-4" />
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
-    )
+  const icon = (format: ExportFormat) => {
+    if (loading === format) return <Loader2 className="h-4 w-4 animate-spin" />
+    return format === 'csv' ? <FileText className="h-4 w-4" /> : <FileJson className="h-4 w-4" />
   }
 
   if (variant === 'dropdown') {
@@ -116,79 +80,48 @@ export function ExportDataButtons({
       <div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" disabled={loading} className="gap-2">
-              {loading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Download className="w-4 h-4" />
-              )}
-              {loading ? 'Exporting...' : 'Export Data'}
+            <Button variant="outline" size="sm" disabled={loading !== null} className="gap-2">
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {loading ? 'Exporting...' : 'Export data'}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>Export Options</DropdownMenuLabel>
+            <DropdownMenuLabel>Export options</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {boardId && (
-              <DropdownMenuItem onClick={() => handleExport('board_csv')} disabled={loading}>
-                <FileText className="mr-2 h-4 w-4" />
-                <div className="flex flex-col">
-                  <span>Export Board as CSV</span>
-                  <span className="text-xs text-muted-foreground">
-                    {boardTitle || 'Current board'}
-                  </span>
-                </div>
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onClick={() => handleExport('account_json')} disabled={loading}>
+            <DropdownMenuItem onClick={() => handleExport('csv')} disabled={loading !== null}>
+              <FileText className="mr-2 h-4 w-4" />
+              <div className="flex flex-col">
+                <span>{csvLabel}</span>
+                <span className="text-xs text-muted-foreground">{csvHint}</span>
+              </div>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => handleExport('json')} disabled={loading !== null}>
               <FileJson className="mr-2 h-4 w-4" />
               <div className="flex flex-col">
-                <span>Export Full Account</span>
-                <span className="text-xs text-muted-foreground">
-                  All boards, tasks & data (JSON)
-                </span>
+                <span>Export full account</span>
+                <span className="text-xs text-muted-foreground">All boards, tasks and categories (JSON)</span>
               </div>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        {renderExportStatus()}
+        {status}
       </div>
     )
   }
 
-  // Buttons variant
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row gap-2">
-        {boardId && (
-          <Button
-            variant="outline"
-            onClick={() => handleExport('board_csv')}
-            disabled={loading && exportType === 'board_csv'}
-            className="gap-2"
-          >
-            {loading && exportType === 'board_csv' ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <FileText className="w-4 h-4" />
-            )}
-            Export Board as CSV
-          </Button>
-        )}
-        <Button
-          variant="outline"
-          onClick={() => handleExport('account_json')}
-          disabled={loading && exportType === 'account_json'}
-          className="gap-2"
-        >
-          {loading && exportType === 'account_json' ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <FileJson className="w-4 h-4" />
-          )}
-          Export Full Account (JSON)
+    <div className="space-y-2">
+      <div className="flex flex-col gap-2">
+        <Button variant="outline" onClick={() => handleExport('csv')} disabled={loading !== null} className="justify-start gap-2">
+          {icon('csv')}
+          {csvLabel}
+        </Button>
+        <Button variant="outline" onClick={() => handleExport('json')} disabled={loading !== null} className="justify-start gap-2">
+          {icon('json')}
+          Export full account (JSON)
         </Button>
       </div>
-      {renderExportStatus()}
+      {status}
     </div>
   )
 }

@@ -21,6 +21,8 @@ Tests sit next to the code they cover:
 | `components/board-selector.test.tsx` | Board loading, selection, creation |
 | `contexts/auth-context.test.tsx` | Neon Auth context: bootstrap, sign in/up/out |
 | `lib/api/boards.test.ts` | Board helpers |
+| `lib/export.test.ts` | CSV cell quoting and formula neutralising |
+| `app/api/export/route.test.ts` | Export route: auth, rate limit, user scoping, CSV/JSON output |
 | `lib/paddle-webhook.test.ts` | Webhook signature check, status → plan, event ordering |
 | `lib/utils.test.ts` | `cn()` |
 | `test/integration/kanban-board-flow.test.tsx` | Placeholder for an end-to-end board flow |

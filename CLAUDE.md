@@ -98,6 +98,7 @@ app/
   api/account/bootstrap/ # Called after sign-in: creates the profile or claims migrated Supabase data
   api/admin/           # Admin API: users list, grant-pro, revoke-pro (verified admin email required)
   api/auth/[...path]/  # Neon Auth proxy (auth.handler())
+  api/export/          # GET ?format=csv (all tasks, or &boardId=) | json (whole account): signed-in user's own data, 10/min
   api/email/           # Email notification routes (settings, preview, reset-notification, send-task-summary)
   api/paddle/webhook/  # Paddle webhook handler (subscription events)
   api/slack/           # Slack OAuth routes (auth, callback, disconnect, check-old-cards)
@@ -123,7 +124,7 @@ components/
   upgrade-modal.tsx     # Slim limit-hit modal (one line, price, Upgrade button)
   email-settings.tsx / slack-integration.tsx (Slack UI not currently rendered)
   usage-meter.tsx
-  export-data-buttons.tsx
+  export-data-buttons.tsx  # Settings → Export: downloads from /api/export
 
 contexts/
   auth-context.tsx     # Global auth state (useAuth hook) on the Neon Auth client; runs the account bootstrap
