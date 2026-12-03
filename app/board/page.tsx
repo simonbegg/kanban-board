@@ -83,8 +83,6 @@ function BoardPageContent() {
               className="hidden dark:block"
               priority
             />
-            <span className="text-xs border border-dashed border-gray-700 dark:border-white ml-auto mt-1 tracking-wider font-light px-2 py-0.5 rounded-full ">Beta</span>
-
           </div>
           <div className="flex items-center gap-4">
             {plan === 'free' && (
