@@ -13,12 +13,14 @@ import { FREE_FEATURES, PRO_FEATURES, PRO_PRICE_AMOUNT } from '@/lib/plans'
 import { Crown, Layout, CheckCircle } from 'lucide-react'
 
 export default function PricingPage() {
-  const { openCheckout, openPortal, plan, isLoaded } = usePaddle()
+  const { openCheckout, openPortal, plan, hasSubscription, isLoaded } = usePaddle()
   const { user, loading } = useAuth()
   const router = useRouter()
 
   const isPro = plan === 'pro'
-  const proButtonDisabled = loading || (!!user && (!isLoaded || plan === null))
+  // Pro granted by an admin has no Paddle subscription, so there is no billing to manage.
+  const isComplimentaryPro = isPro && !hasSubscription
+  const proButtonDisabled = loading || isComplimentaryPro || (!!user && (!isLoaded || plan === null))
 
   const handleUpgrade = () => {
     if (loading) return
@@ -105,7 +107,7 @@ export default function PricingPage() {
                 onClick={handleUpgrade}
                 disabled={proButtonDisabled}
               >
-                {isPro ? 'Manage billing' : 'Upgrade to Pro'}
+                {isComplimentaryPro ? "You're on Pro" : isPro ? 'Manage billing' : 'Upgrade to Pro'}
               </Button>
             </CardContent>
           </Card>

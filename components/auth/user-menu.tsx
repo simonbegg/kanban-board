@@ -20,7 +20,7 @@ import { CreditCard, Crown, LogOut, ShieldCheck } from 'lucide-react'
 export function UserMenu() {
   const { user, signOut } = useAuth()
   const router = useRouter()
-  const { plan, openCheckout, openPortal } = usePaddle()
+  const { plan, hasSubscription, openCheckout, openPortal } = usePaddle()
 
   if (!user) return null
 
@@ -56,10 +56,17 @@ export function UserMenu() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {plan === 'pro' && (
+        {plan === 'pro' && hasSubscription && (
           <DropdownMenuItem onClick={() => openPortal()}>
             <CreditCard className="mr-2 h-4 w-4" />
             <span>Manage billing</span>
+          </DropdownMenuItem>
+        )}
+        {plan === 'pro' && !hasSubscription && (
+          // Pro granted by an admin: no Paddle subscription, so nothing to manage.
+          <DropdownMenuItem disabled>
+            <Crown className="mr-2 h-4 w-4 text-yellow-500" />
+            <span>Pro (complimentary)</span>
           </DropdownMenuItem>
         )}
         {plan === 'free' && (

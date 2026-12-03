@@ -39,6 +39,9 @@ interface BillingContextType {
     plan: Plan | null
     /** Increments whenever the plan changes, use as a refresh trigger */
     planVersion: number
+    /** True when the plan comes from a Paddle subscription (so there is a portal to open).
+     *  False for Free and for Pro granted by an admin. */
+    hasSubscription: boolean
     openCheckout: () => void
     openPortal: () => Promise<void>
     refreshPlan: () => Promise<Plan | null>
@@ -48,6 +51,7 @@ const BillingContext = createContext<BillingContextType>({
     isLoaded: false,
     plan: null,
     planVersion: 0,
+    hasSubscription: false,
     openCheckout: () => {},
     openPortal: async () => {},
     refreshPlan: async () => null,
@@ -76,6 +80,7 @@ export function PaddleProvider({ children }: { children: ReactNode }) {
     const [isLoaded, setIsLoaded] = useState(false)
     const [plan, setPlan] = useState<Plan | null>(null)
     const [planVersion, setPlanVersion] = useState(0)
+    const [hasSubscription, setHasSubscription] = useState(false)
     const [phase, setPhase] = useState<ActivationPhase>('idle')
     const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const planRef = useRef<Plan | null>(null)
@@ -85,11 +90,12 @@ export function PaddleProvider({ children }: { children: ReactNode }) {
         if (!user) {
             planRef.current = null
             setPlan(null)
+            setHasSubscription(false)
             return null
         }
         const { data, error } = await supabase
             .from('entitlements')
-            .select('plan')
+            .select('plan, paddle_subscription_id')
             .eq('user_id', user.id)
             .maybeSingle()
         if (error) {
@@ -100,6 +106,7 @@ export function PaddleProvider({ children }: { children: ReactNode }) {
         if (planRef.current !== null && planRef.current !== next) setPlanVersion(v => v + 1)
         planRef.current = next
         setPlan(next)
+        setHasSubscription(!!data?.paddle_subscription_id)
         return next
     }, [supabase, user])
 
@@ -195,12 +202,15 @@ export function PaddleProvider({ children }: { children: ReactNode }) {
             window.location.href = body.url
         } catch (e) {
             console.error('Failed to open billing portal', e)
-            window.alert('Could not open billing right now. Please email support@threelanes.app and we will help.')
+            const message = e instanceof Error && e.message && !e.message.startsWith('HTTP ')
+                ? e.message
+                : 'Could not open billing right now. Please email support@threelanes.app and we will help.'
+            window.alert(message)
         }
     }, [])
 
     return (
-        <BillingContext.Provider value={{ isLoaded, plan, planVersion, openCheckout, openPortal, refreshPlan }}>
+        <BillingContext.Provider value={{ isLoaded, plan, planVersion, hasSubscription, openCheckout, openPortal, refreshPlan }}>
             <Script
                 src="https://cdn.paddle.com/paddle/v2/paddle.js"
                 strategy="afterInteractive"

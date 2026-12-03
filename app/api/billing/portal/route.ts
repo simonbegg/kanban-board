@@ -50,9 +50,17 @@ export async function POST() {
     return NextResponse.json({ error: 'Could not load billing details' }, { status: 500 })
   }
 
+  // No Paddle customer = never bought through Paddle (Free, or Pro granted by an
+  // admin). There is no billing to manage, so say that rather than "unavailable".
+  if (!ent?.paddle_customer_id) {
+    return NextResponse.json(
+      { error: "Your plan isn't billed through Paddle, so there's no billing to manage." },
+      { status: 404 },
+    )
+  }
+
   const apiKey = process.env.PADDLE_API_KEY
   if (!apiKey) return fallback('PADDLE_API_KEY not set')
-  if (!ent?.paddle_customer_id) return fallback(`no paddle_customer_id for user ${user.id}`)
 
   const res = await fetch(`${PADDLE_API_BASE}/customers/${encodeURIComponent(ent.paddle_customer_id)}/portal-sessions`, {
     method: 'POST',
