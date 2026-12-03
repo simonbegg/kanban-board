@@ -5,6 +5,9 @@ import { getTodoTasks, formatTaskSummaryEmail, sendEmail } from '@/lib/email'
 // Called by Vercel cron (GET) or manually (POST). Protected by CRON_SECRET.
 const CRON_SECRET = process.env.CRON_SECRET
 
+const MIN_HOURS_BETWEEN = { daily: 24, weekly: 168 } as const
+const SCHEDULE_SLACK_HOURS = 2
+
 export async function GET(request: NextRequest) {
   return handleEmailSummary(request)
 }
@@ -37,17 +40,20 @@ async function handleEmailSummary(request: NextRequest) {
 
     let emailsSent = 0
     const errors: string[] = []
+    // One timestamp per run, so every user's last_notification_sent lines up with the cron time.
+    const now = new Date()
 
     for (const profile of profiles) {
       try {
-        const now = new Date()
         const lastSent = profile.last_notification_sent ? new Date(profile.last_notification_sent) : null
-        const frequency = (profile.notification_frequency || 'daily') as 'daily' | 'weekly'
+        const frequency = profile.notification_frequency === 'weekly' ? 'weekly' : 'daily'
 
         if (lastSent) {
           const hoursSinceLastSent = (now.getTime() - lastSent.getTime()) / (1000 * 60 * 60)
-          if (frequency === 'daily' && hoursSinceLastSent < 24) continue
-          if (frequency === 'weekly' && hoursSinceLastSent < 168) continue
+          // The cron runs once a day, so a run that starts a little earlier than yesterday's
+          // must still count as "a day later". The slack stops daily users being skipped
+          // every other day (and weekly users slipping to 8 days).
+          if (hoursSinceLastSent < MIN_HOURS_BETWEEN[frequency] - SCHEDULE_SLACK_HOURS) continue
         }
 
         const tasks = await getTodoTasks(profile.id)
