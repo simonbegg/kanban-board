@@ -211,7 +211,9 @@ export function DemoBoard() {
   }
 
   return (
-    <div className="rounded-3xl border bg-background/80 p-4 shadow-2xl shadow-primary/5 backdrop-blur sm:p-6">
+    // No backdrop-filter/transform here: either would become the containing block for
+    // DragOverlay's position:fixed and offset the dragged card from the pointer.
+    <div className="rounded-3xl border bg-background p-4 shadow-2xl shadow-primary/5 sm:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="Demo boards" className="inline-flex rounded-full border bg-muted/50 p-1">
           {BOARDS.map(b => (
