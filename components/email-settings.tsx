@@ -9,6 +9,16 @@ import { Mail, Settings, CheckCircle, AlertCircle } from 'lucide-react'
 import { createClient } from '@/lib/db'
 import { getCurrentUser } from '@/lib/auth/client'
 
+// Must match the send-task-summary cron in vercel.json ("0 17 * * *").
+const SEND_HOUR_UTC = 17
+
+/** Today's send time in the viewer's time zone, e.g. "5:00 pm" or "18:00". */
+function localSendTime() {
+  const now = new Date()
+  const send = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), SEND_HOUR_UTC))
+  return send.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
 interface EmailSettings {
   enabled: boolean
   email: string | null
@@ -223,10 +233,10 @@ export function EmailSettings() {
         <div className="text-xs text-muted-foreground pt-4 border-t">
           <p className="font-medium mb-2">How it works:</p>
           <ul className="list-disc list-inside space-y-1">
-            <li>Receive a summary of tasks in your To-do column</li>
-            <li>Daily emails are sent each morning</li>
-            <li>Weekly emails are sent on Monday mornings</li>
-            <li>Only non-empty task lists will trigger emails</li>
+            <li>A summary of the tasks in your To Do lanes</li>
+            <li>Daily: every day at {localSendTime()} your time</li>
+            <li>Weekly: every 7 days at the same time, starting with the next send</li>
+            <li>Skipped when you have nothing in To Do</li>
           </ul>
         </div>
       </CardContent>
