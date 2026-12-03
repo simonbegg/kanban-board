@@ -3,38 +3,65 @@
 import { useAuth } from "@/contexts/auth-context"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { ArrowRight, Layers, Palette, Zap, Square, SquareKanban } from "lucide-react"
+import { ArrowRight, Check, Gauge, LayoutGrid, Mail } from "lucide-react"
 import { AuthForm } from "@/components/auth/auth-form"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { SiteHeader } from "@/components/site-header"
 import { SiteFooter } from "@/components/site-footer"
+import { DemoBoard } from "@/components/landing/demo-board"
+import { FREE_FEATURES, PRO_FEATURES, PRO_PRICE_AMOUNT } from "@/lib/plans"
 
-const demoTasks = [
-  // Home Board
-  { "board": "home", "column": "To-do", "title": "Audit the biscuit tin", "description": "Count biscuits, hide evidence.", "category": "Home" },
-  { "board": "home", "column": "To-do", "title": "Water the introvert fern", "description": "Apologise for last week's neglect.", "category": "Garden" },
-  { "board": "home", "column": "To-do", "title": "Book Mum's tech support", "description": "Turn it off and on (with love).", "category": "Family" },
-  { "board": "home", "column": "Doing", "title": "Two-minute tidy", "description": "Liberate a surface area.", "category": "Home" },
-  { "board": "home", "column": "Done", "title": "Walked the zoomies", "description": "Dog 1, slippers 0.", "category": "Pets" },
-  { "board": "home", "column": "Done", "title": "Planted mystery seeds", "description": "We'll find out later what it is.", "category": "Garden" },
-  { "board": "home", "column": "Done", "title": "Message a mate", "description": "Two lines. Connection topped up.", "category": "Social" },
+const CTA_LABEL = "Start free"
 
-  // Work Board
-  { "board": "work", "column": "To-do", "title": "Rename 47 Chrome tabs", "description": "Bookmark or close like a grown-up.", "category": "Digital Declutter" },
-  { "board": "work", "column": "To-do", "title": "Inbox zero-ish", "description": "Triage to five folders, breathe.", "category": "Email" },
-  { "board": "work", "column": "To-do", "title": "Plan 'no-meetings' day", "description": "Tell the calendar who's boss.", "category": "Workflow" },
-  { "board": "work", "column": "To-do", "title": "Park three ideas", "description": "Capture, don't start them (yet).", "category": "Ideas" },
-  { "board": "work", "column": "Doing", "title": "Polish homepage copy", "description": "Remove 7 adjectives and 'leverage'.", "category": "Writing" },
-  { "board": "work", "column": "Done", "title": "Backed up photos", "description": "Cloud now slightly heavier.", "category": "Digital" },
+const BENEFITS = [
+  {
+    icon: Gauge,
+    title: "Finish more, start less",
+    body: "Doing is the only lane that matters today. Keep it short, and it's always obvious what to finish next.",
+  },
+  {
+    icon: LayoutGrid,
+    title: "A board for each part of life",
+    body: "Home, work, the side project, the house move. Each gets its own three lanes, with colour-coded categories to tell tasks apart.",
+  },
+  {
+    icon: Mail,
+    title: "A nudge in your inbox",
+    body: "Opt in to a daily or weekly email of what's waiting in To Do. Switch it off whenever you like.",
+  },
+]
 
-  // Life Board
-  { "board": "life", "column": "To-do", "title": "Donate mystery cables", "description": "If it fits nothing, it goes.", "category": "Declutter" },
-  { "board": "life", "column": "Doing", "title": "12-minute budget", "description": "Round up, be honest, done.", "category": "Finance" },
-  { "board": "life", "column": "Done", "title": "Return library book", "description": "Dodge a 50p fine.", "category": "Errands" },
-  { "board": "life", "column": "Done", "title": "Book dentist", "description": "Future-you will thank you.", "category": "Health" },
-  { "board": "life", "column": "Done", "title": "Clear car-boot Tetris", "description": "Find the missing brolly.", "category": "Life Admin" }
+const EXTRAS = [
+  "Archive finished tasks",
+  "Light and dark mode",
+  "Works on phone and desktop",
+  "Data stored in the EU",
+]
+
+const FAQS = [
+  {
+    q: "Who is ThreeLanes for?",
+    a: "People who want to get their own stuff done: work tasks, life admin, side projects. Each account has its own private boards. It isn't a team tool, and there are no plans to bolt on the complexity that comes with one.",
+  },
+  {
+    q: "Can I change or add columns?",
+    a: "No, and that's the point. Every board has To Do, Doing and Done, so there's nothing to configure and no workflow to maintain. Use separate boards and colour-coded categories to organise things your way.",
+  },
+  {
+    q: "What do I get for free?",
+    a: "One board with up to 50 active tasks, plus the archive and email summaries. No card needed and no time limit. Upgrade to Pro when you need more boards.",
+  },
+  {
+    q: "What happens if I cancel Pro?",
+    a: "You keep Pro until the end of the period you've paid for, then move back to Free. Nothing is deleted: your boards and tasks stay where they are, you just can't create more than the Free limits allow.",
+  },
+  {
+    q: "Is my data secure?",
+    a: "Your boards are stored in Postgres in the EU (Frankfurt), connections are encrypted, and each account can only ever see its own data. Payments are handled by Paddle, so we never see your card details. We don't sell or share your data.",
+  },
 ]
 
 export default function Home() {
@@ -42,7 +69,6 @@ export default function Home() {
   const router = useRouter()
   const [authDialogOpen, setAuthDialogOpen] = useState(false)
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin')
-  const [activeBoard, setActiveBoard] = useState<'home' | 'work' | 'life'>('home')
 
   useEffect(() => {
     if (user && !loading) {
@@ -55,273 +81,158 @@ export default function Home() {
     setAuthDialogOpen(true)
   }
 
-  const renderTaskCard = (task: typeof demoTasks[0], index: number) => (
-    <div key={index} className="p-4 group bg-card text-card-foreground flex flex-col rounded-xl border cursor-grab py-4 shadow-sm transition-all duration-200 hover:shadow-lg hover:rotate-2">
-      <div>
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex-1">
-            <h4 className="font-medium text-card-foreground text-base leading-tight">{task.title}</h4>
-          </div>
-        </div>
-      </div>
-      <div className="pt-2">
-        <p className="text-sm text-muted-foreground mb-3 leading-relaxed">{task.description}</p>
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center justify-center rounded-md px-2 py-0.5 font-medium w-fit whitespace-nowrap shrink-0 text-xs border">
-            {task.category}
-          </span>
-          <span className="text-xs text-muted-foreground ml-auto">Today</span>
-        </div>
-      </div>
-    </div>
-  )
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
-          <p className="mt-4 text-muted-foreground">Loading...</p>
-        </div>
-      </div>
-    )
-  }
-
+  // Signed-in users are sent to their board; everyone else gets the page straight away
+  // (no full-screen spinner while the session check runs).
   if (user) {
     return null
   }
+
+  const primaryCta = (className = "text-base px-8") => (
+    <Button size="lg" onClick={() => openAuth('signup')} className={className}>
+      {CTA_LABEL}
+      <ArrowRight className="ml-2 h-5 w-5" />
+    </Button>
+  )
 
   return (
     <div className="min-h-screen bg-background">
       <SiteHeader onSignIn={() => openAuth('signin')} onSignUp={() => openAuth('signup')} />
 
-      {/* Hero Section */}
-      <section className="relative overflow-hidden min-h-[calc(100vh-5rem)] flex items-center">
-        {/* Background Image */}
-        <div
-          className="absolute inset-0 z-0"
-          style={{
-            backgroundImage: 'url(/hero-flow.jpg)',
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            backgroundRepeat: 'no-repeat',
-          }}
-        >
-          {/* Dark overlay for better text readability */}
-          <div className="absolute inset-0 bg-black/50" />
-        </div>
+      <main>
+        {/* Hero: promise, one action, then the product itself */}
+        <section className="relative overflow-hidden">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 -top-40 h-[36rem] bg-[radial-gradient(ellipse_at_center,var(--color-primary)_0%,transparent_65%)] opacity-15 dark:opacity-10"
+          />
+          <div className="container relative mx-auto px-4 pt-16 pb-16 sm:px-6 sm:pt-24 sm:pb-24">
+            <div className="mx-auto max-w-4xl text-center">
+              <h1 className="font-special text-5xl leading-[1.05] text-balance sm:text-7xl lg:text-8xl">
+                Kanban without the clutter
+              </h1>
+              <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground sm:text-xl">
+                One simple board for your work, home and side projects. To Do, Doing, Done.
+                Nothing to set up, so you can get on with the doing.
+              </p>
+              <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
+                {primaryCta()}
+                <Button size="lg" variant="outline" asChild className="text-base px-8">
+                  <Link href="/pricing">See pricing</Link>
+                </Button>
+              </div>
+              <p className="mt-4 text-sm text-muted-foreground">Free forever for one board. No card needed.</p>
+            </div>
 
-        {/* Content */}
-        <div className="container mx-auto px-4 sm:px-6 relative z-10 w-full">
-          <div className="max-w-5xl mx-auto text-center">
-            <h1 className="text-5xl md:text-9xl font-special mb-6 text-white">
-              Kanban without the Clutter
-            </h1>
-            <p className="text-xl md:text-3xl text-white/90 mb-12 max-w-2xl mx-auto">
-              Focus on what matters. Three lanes to organize your work. No complexity, just clarity.
+            <div className="mx-auto mt-14 max-w-6xl sm:mt-20">
+              <DemoBoard />
+            </div>
+          </div>
+        </section>
+
+        {/* Why it works */}
+        <section className="border-y bg-muted/40">
+          <div className="container mx-auto px-4 py-20 sm:px-6 sm:py-28">
+            <div className="mx-auto max-w-2xl text-center">
+              <h2 className="text-3xl font-bold sm:text-4xl">Three lanes is all you need</h2>
+              <p className="mt-4 text-lg text-muted-foreground">
+                Most task apps grow until managing them is a job in itself. ThreeLanes stays small on purpose.
+              </p>
+            </div>
+            <div className="mx-auto mt-14 grid max-w-5xl gap-6 md:grid-cols-3">
+              {BENEFITS.map(({ icon: Icon, title, body }) => (
+                <div key={title} className="rounded-2xl border bg-background p-6">
+                  <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-primary/15">
+                    <Icon className="h-5 w-5 text-foreground" />
+                  </div>
+                  <h3 className="text-lg font-semibold">{title}</h3>
+                  <p className="mt-2 text-muted-foreground">{body}</p>
+                </div>
+              ))}
+            </div>
+            <ul className="mx-auto mt-10 flex max-w-4xl flex-wrap justify-center gap-x-8 gap-y-3 text-sm text-muted-foreground">
+              {EXTRAS.map(item => (
+                <li key={item} className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-primary" /> {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* Pricing snapshot */}
+        <section className="container mx-auto px-4 py-20 sm:px-6 sm:py-28">
+          <div className="mx-auto max-w-2xl text-center">
+            <h2 className="text-3xl font-bold sm:text-4xl">Free to start. Cheap to grow.</h2>
+            <p className="mt-4 text-lg text-muted-foreground">
+              Use one board for as long as you like. Go Pro when life needs more than one.
             </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center px-4 sm:px-0">
-              <Button size="lg" onClick={() => openAuth('signup')} className="text-base sm:text-lg px-6 sm:px-8">
-                Start for Free
-                <ArrowRight className="ml-2 h-5 w-5" />
+          </div>
+          <div className="mx-auto mt-12 grid max-w-3xl gap-6 md:grid-cols-2">
+            <div className="flex flex-col rounded-2xl border p-8">
+              <h3 className="text-lg font-semibold">Free</h3>
+              <p className="mt-2"><span className="text-4xl font-bold">$0</span></p>
+              <ul className="mt-6 flex-1 space-y-3">
+                {FREE_FEATURES.map(f => (
+                  <li key={f} className="flex items-start gap-2 text-muted-foreground">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> {f}
+                  </li>
+                ))}
+              </ul>
+              {primaryCta("mt-8 w-full text-base")}
+            </div>
+            <div className="flex flex-col rounded-2xl border-2 border-primary p-8">
+              <h3 className="text-lg font-semibold">Pro</h3>
+              <p className="mt-2">
+                <span className="text-4xl font-bold">{PRO_PRICE_AMOUNT}</span>
+                <span className="text-muted-foreground">/month</span>
+              </p>
+              <ul className="mt-6 flex-1 space-y-3">
+                {PRO_FEATURES.map(f => (
+                  <li key={f} className="flex items-start gap-2 text-muted-foreground">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> {f}
+                  </li>
+                ))}
+              </ul>
+              <Button size="lg" variant="outline" asChild className="mt-8 w-full text-base">
+                <Link href="/pricing">Compare plans</Link>
               </Button>
-              <Button size="lg" variant="outline" onClick={() => openAuth('signin')} className="text-base sm:text-lg px-6 sm:px-8 bg-white/10 backdrop-blur-sm border-white/20 text-white hover:bg-white/20">
-                Sign In
-              </Button>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="container py-16 sm:py-32 mx-auto px-4 sm:px-6">
-        <h3 className="text-2xl sm:text-3xl md:text-5xl font-bold text-center">No overwhelming workflows.</h3>
-        <h3 className="text-2xl sm:text-3xl md:text-5xl font-bold text-center sm:mt-4">No complicated boards.</h3>
-        <h3 className="text-2xl sm:text-3xl md:text-5xl font-bold text-center sm:mt-4">Just <span className="text-primary">three lanes</span> to keep you flowing.</h3>
-        <p className="text-lg sm:text-xl md:text-2xl max-w-2xl mx-auto mt-8 sm:mt-16 text-center px-4">Three lanes but endless boards.</p>
-        <p className="text-lg sm:text-xl md:text-2xl max-w-2xl mx-auto sm:mt-2 text-center px-4">Organise whatever you need to organise.</p>
-        {/* Board Switcher */}
-        <div className="flex justify-center gap-2 sm:gap-4 mt-8 sm:mt-12">
-          <Button
-            variant={activeBoard === 'home' ? 'default' : 'outline'}
-            onClick={() => setActiveBoard('home')}
-            className="px-4 sm:px-6"
-          >
-            Home
-          </Button>
-          <Button
-            variant={activeBoard === 'work' ? 'default' : 'outline'}
-            onClick={() => setActiveBoard('work')}
-            className="px-4 sm:px-6"
-          >
-            Work
-          </Button>
-          <Button
-            variant={activeBoard === 'life' ? 'default' : 'outline'}
-            onClick={() => setActiveBoard('life')}
-            className="px-4 sm:px-6"
-          >
-            Life
-          </Button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-16 mt-12 sm:mt-16 md:mt-24">
-          <div>
-            <p className="text-xl sm:text-2xl font-bold text-center">To-do</p>
-            <p className="text-center text-base sm:text-lg md:text-xl text-muted-foreground mt-4 px-2">Your backlog of tasks waiting to be started. Simple and organized.</p>
-            <div className="p-4 sm:p-8 bg-background rounded-2xl border-border border-2 border-dashed space-y-4 mt-8">
-              {demoTasks.filter(task => task.board === activeBoard && task.column === 'To-do').map((task, index) => renderTaskCard(task, index))}
+        {/* FAQ */}
+        <section className="border-y bg-muted/40">
+          <div className="container mx-auto px-4 py-20 sm:px-6 sm:py-28">
+            <div className="mx-auto max-w-3xl">
+              <h2 className="mb-10 text-center text-3xl font-bold sm:text-4xl">Questions</h2>
+              <Accordion type="single" collapsible className="w-full">
+                {FAQS.map((item, i) => (
+                  <AccordionItem key={item.q} value={`faq-${i}`}>
+                    <AccordionTrigger className="text-left text-lg">{item.q}</AccordionTrigger>
+                    <AccordionContent className="text-base text-muted-foreground">{item.a}</AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
             </div>
           </div>
+        </section>
 
-          <div>
-            <p className="text-xl sm:text-2xl font-bold text-center">Doing</p>
-            <p className="text-center text-base sm:text-lg md:text-xl text-muted-foreground mt-4 px-2">Active work in progress. Stay focused on what matters now.</p>
-            <div className="p-4 sm:p-8 bg-background rounded-2xl border-border border-2 border-dashed space-y-4 mt-8">
-              {demoTasks.filter(task => task.board === activeBoard && task.column === 'Doing').map((task, index) => renderTaskCard(task, index))}
+        {/* The one closing call to action */}
+        <section className="container mx-auto px-4 py-24 sm:px-6 sm:py-32">
+          <div className="mx-auto max-w-4xl text-center">
+            <p className="font-special text-4xl leading-tight sm:text-6xl md:text-7xl">
+              Your tasks are waiting. Let&apos;s get them done.
+            </p>
+            <div className="mt-10 flex justify-center">
+              {primaryCta()}
             </div>
+            <p className="mt-4 text-sm text-muted-foreground">Free forever for one board. No card needed.</p>
           </div>
-
-          <div>
-            <p className="text-xl sm:text-2xl font-bold text-center">Done</p>
-            <p className="text-center text-base sm:text-lg md:text-xl text-muted-foreground mt-4 px-2">Completed tasks. Feel the satisfaction of progress.</p>
-            <div className="p-4 sm:p-8 bg-background rounded-2xl border-border border-2 border-dashed space-y-4 mt-8">
-              {demoTasks.filter(task => task.board === activeBoard && task.column === 'Done').map((task, index) => renderTaskCard(task, index))}
-            </div>
-          </div>
-        </div>
-        <div className="max-w-3xl mx-auto text-center mt-16 sm:mt-24 px-4">
-          <p className="text-center text-4xl sm:text-6xl md:text-8xl font-special font-semibold mt-8">Your tasks are waiting, lets get them done.</p>
-          <div className="flex mt-12 sm:mt-16 mx-auto justify-center">
-            <Button size="lg" onClick={() => openAuth('signup')} className="text-base sm:text-lg px-6 sm:px-8">
-              Try It Now
-              <ArrowRight className="ml-2 h-4 w-4 sm:h-5 sm:w-5" />
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      {/* Features */}
-      <section className="container mx-auto px-4 sm:px-6 mt-16 py-12 sm:py-20 bg-muted/30 rounded-3xl">
-        <div className="max-w-5xl mx-auto">
-          <h2 className="text-3xl md:text-4xl font-bold text-center mb-16">
-            Simple. Powerful. Focused.
-          </h2>
-          <div className="grid md:grid-cols-3 gap-8">
-            <div className="text-center p-6">
-              <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                <SquareKanban className="h-8 w-8 text-primary" />
-              </div>
-              <h3 className="text-xl font-semibold mb-2">Three Lanes</h3>
-              <p className="text-muted-foreground">
-                To Do, In Progress, Done. The classic workflow that actually works.
-              </p>
-            </div>
-            <div className="text-center p-6">
-              <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Palette className="h-8 w-8 text-primary" />
-              </div>
-              <h3 className="text-xl font-semibold mb-2">Custom Categories</h3>
-              <p className="text-muted-foreground">
-                Define your own categories with custom colors. Make it yours.
-              </p>
-            </div>
-            <div className="text-center p-6">
-              <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Zap className="h-8 w-8 text-primary" />
-              </div>
-              <h3 className="text-xl font-semibold mb-2">Room to Grow</h3>
-              <p className="text-muted-foreground">
-                Start free with one board. Go Pro for up to 100 boards when you need more.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section >
-
-      {/* CTA Section */}
-      <section className="container mx-auto px-6 py-20">
-        <div className="max-w-3xl mx-auto text-center">
-          <h2 className="text-3xl md:text-4xl font-bold mb-6">
-            Ready to declutter your workflow?
-          </h2>
-          <p className="text-xl text-muted-foreground mb-8">
-            Join today and experience kanban the way it should be.
-          </p>
-          <Button size="lg" onClick={() => openAuth('signup')} className="text-lg px-8">
-            Get Started Now
-            <ArrowRight className="ml-2 h-5 w-5" />
-          </Button>
-        </div>
-      </section>
-
-      {/* FAQ Section */}
-      <section className="container mx-auto px-6 py-20">
-        <div className="max-w-3xl mx-auto">
-          <h2 className="text-3xl md:text-4xl font-bold text-center mb-12">
-            Frequently Asked Questions
-          </h2>
-          <Accordion type="single" collapsible className="w-full">
-            <AccordionItem value="item-1">
-              <AccordionTrigger className="text-left text-lg">
-                What makes ThreeLanes different from other kanban tools?
-              </AccordionTrigger>
-              <AccordionContent className="text-muted-foreground">
-                ThreeLanes focuses on simplicity. No overwhelming features, no complex workflows.
-                Just three essential lanes (To Do, Doing, Done) to keep you focused and productive.
-                We believe less is more when it comes to task management.
-              </AccordionContent>
-            </AccordionItem>
-
-            <AccordionItem value="item-2">
-              <AccordionTrigger className="text-left text-lg">
-                Can I customize the board columns?
-              </AccordionTrigger>
-              <AccordionContent className="text-muted-foreground">
-                ThreeLanes is designed around the classic three-column workflow (To Do, Doing, Done).
-                This simplicity is the backbone of ThreeLanes, it helps you focus without getting lost in configuration.
-                However, you can create multiple boards and use custom categories to organise tasks your way.
-              </AccordionContent>
-            </AccordionItem>
-
-            <AccordionItem value="item-3">
-              <AccordionTrigger className="text-left text-lg">
-                How do I add categories to my tasks?
-              </AccordionTrigger>
-              <AccordionContent className="text-muted-foreground">
-                When creating or editing a task, you can select or create a custom category .
-                Categories help you visually organise and filter your tasks. You can also delete categories
-                if you no longer need them, don't worry, your existing tasks won't be affected.
-              </AccordionContent>
-            </AccordionItem>
-
-            <AccordionItem value="item-4">
-              <AccordionTrigger className="text-left text-lg">
-                Can I collaborate with my team?
-              </AccordionTrigger>
-              <AccordionContent className="text-muted-foreground">
-                ThreeLanes is designed for personal productivity. Each user has their own boards
-                and tasks. We're focused on making the best individual task management experience possible.
-                Team collaboration features may be considered in the future based on user feedback.
-              </AccordionContent>
-            </AccordionItem>
-
-            <AccordionItem value="item-5">
-              <AccordionTrigger className="text-left text-lg">
-                Is my data secure?
-              </AccordionTrigger>
-              <AccordionContent className="text-muted-foreground">
-                Absolutely. Your data is stored securely using Supabase, an enterprise-grade database platform.
-                All connections are encrypted, and your tasks are private to your account. We take your privacy
-                seriously and will never share your data with third parties.
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
-        </div>
-      </section>
+        </section>
+      </main>
 
       <SiteFooter />
 
-      {/* Auth Dialog */}
       <Dialog open={authDialogOpen} onOpenChange={setAuthDialogOpen}>
         <DialogContent className="sm:max-w-[500px] p-0">
           <DialogTitle className="sr-only">
@@ -329,7 +240,7 @@ export default function Home() {
           </DialogTitle>
           <AuthForm initialMode={authMode} />
         </DialogContent>
-      </Dialog >
-    </div >
+      </Dialog>
+    </div>
   )
 }

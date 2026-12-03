@@ -36,7 +36,6 @@ export function SiteHeader({ onSignIn, onSignUp }: SiteHeaderProps) {
               priority
             />
           </Link>
-          <span className="text-xs border border-gray-700 ml-auto mt-2 tracking-wider font-light px-2 py-0.5 rounded-full">Beta</span>
         </div>
         <div className="flex items-center gap-2 sm:gap-4">
           <Button variant="ghost" asChild className="hidden md:inline-flex">
@@ -51,7 +50,7 @@ export function SiteHeader({ onSignIn, onSignUp }: SiteHeaderProps) {
                     Sign In
                   </Button>
                   <Button onClick={onSignUp} className="text-xs px-3 py-2 sm:text-sm sm:px-4 sm:py-2">
-                    Get Started
+                    Start free
                   </Button>
                 </>
               ) : (
@@ -60,7 +59,7 @@ export function SiteHeader({ onSignIn, onSignUp }: SiteHeaderProps) {
                     <Link href="/">Sign In</Link>
                   </Button>
                   <Button asChild className="text-xs px-3 py-2 sm:text-sm sm:px-4 sm:py-2">
-                    <Link href="/">Get Started</Link>
+                    <Link href="/">Start free</Link>
                   </Button>
                 </>
               )}
