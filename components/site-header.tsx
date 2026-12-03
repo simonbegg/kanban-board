@@ -30,7 +30,7 @@ export function SiteHeader({ onSignIn, onSignUp }: SiteHeaderProps) {
             <Image
               src="/threelanes_logo_white.svg"
               alt="ThreeLanes"
-              width={16}
+              width={176}
               height={32}
               className="hidden dark:block"
               priority

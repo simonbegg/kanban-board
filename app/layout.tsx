@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Script from 'next/script'
 import { GeistSans } from 'geist/font/sans'
 import { GeistMono } from 'geist/font/mono'
-import { Urbanist, Funnel_Display } from 'next/font/google'
+import { Plus_Jakarta_Sans, Funnel_Display } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import { AuthProvider } from '@/contexts/auth-context'
@@ -10,9 +10,9 @@ import { ThemeProvider } from '@/components/theme-provider'
 import { PaddleProvider } from '@/components/paddle-provider'
 import './globals.css'
 
-const urbanist = Urbanist({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  variable: '--font-urbanist',
+  variable: '--font-plus-jakarta-sans',
   display: 'swap',
 })
 
@@ -64,7 +64,7 @@ export default function RootLayout({
           strategy="afterInteractive"
         />
       </head>
-      <body className={`font-sans ${GeistSans.variable} ${GeistMono.variable} ${urbanist.variable} ${funnelDisplay.variable}`}>
+      <body className={`font-sans ${GeistSans.variable} ${GeistMono.variable} ${plusJakartaSans.variable} ${funnelDisplay.variable}`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"
