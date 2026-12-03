@@ -1,22 +1,25 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
   TouchSensor,
+  closestCorners,
   pointerWithin,
-  rectIntersection,
   type CollisionDetection,
-  useDraggable,
   useDroppable,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragOverEvent,
   type DragStartEvent,
+  type UniqueIdentifier,
 } from '@dnd-kit/core'
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { RotateCcw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -85,10 +88,18 @@ const LANES: { id: Lane; title: string; hint: string }[] = [
   { id: 'done', title: 'Done', hint: 'Enjoy the view' },
 ]
 
-// Pointer drags use the pointer position; keyboard drags have none, so fall back to overlap.
+const LANE_IDS = new Set<UniqueIdentifier>(LANES.map(l => l.id))
+const isLane = (id: UniqueIdentifier): id is Lane => LANE_IDS.has(id)
+
+// Pointer drags: whatever is under the pointer, preferring a card over the lane around it.
+// Keyboard drags have no pointer, so fall back to the nearest droppable.
 const collisionDetection: CollisionDetection = args => {
   const hits = pointerWithin(args)
-  return hits.length > 0 ? hits : rectIntersection(args)
+  if (hits.length > 0) {
+    const cards = hits.filter(h => !isLane(h.id))
+    return cards.length > 0 ? cards : hits
+  }
+  return closestCorners(args)
 }
 
 const BOARDS: { id: BoardId; label: string }[] = [
@@ -129,14 +140,15 @@ function CardBody({ task, lifted }: { task: DemoTask; lifted?: boolean }) {
   )
 }
 
-function DraggableCard({ task }: { task: DemoTask }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id })
+function SortableCard({ task }: { task: DemoTask }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id })
   return (
     <div
       ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
       {...attributes}
       {...listeners}
-      aria-label={`${task.title}. Drag to another lane.`}
+      aria-label={`${task.title}. Drag to reorder or move to another lane.`}
       className={cn(
         'cursor-grab touch-manipulation select-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-primary active:cursor-grabbing',
         isDragging && 'opacity-30',
@@ -147,8 +159,8 @@ function DraggableCard({ task }: { task: DemoTask }) {
   )
 }
 
-function LaneColumn({ lane, tasks }: { lane: (typeof LANES)[number]; tasks: DemoTask[] }) {
-  const { setNodeRef, isOver } = useDroppable({ id: lane.id })
+function LaneColumn({ lane, tasks, highlighted }: { lane: (typeof LANES)[number]; tasks: DemoTask[]; highlighted: boolean }) {
+  const { setNodeRef } = useDroppable({ id: lane.id })
   return (
     <div className="flex min-w-0 flex-col">
       <div className="mb-3 flex items-baseline justify-between px-1">
@@ -162,12 +174,14 @@ function LaneColumn({ lane, tasks }: { lane: (typeof LANES)[number]; tasks: Demo
         ref={setNodeRef}
         className={cn(
           'flex min-h-32 flex-1 flex-col gap-3 rounded-2xl border-2 border-dashed p-3 transition-colors sm:p-4',
-          isOver ? 'border-primary bg-primary/5' : 'border-border bg-muted/30',
+          highlighted ? 'border-primary bg-primary/5' : 'border-border bg-muted/30',
         )}
       >
-        {tasks.map(task => (
-          <DraggableCard key={task.id} task={task} />
-        ))}
+        <SortableContext items={tasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
+          {tasks.map(task => (
+            <SortableCard key={task.id} task={task} />
+          ))}
+        </SortableContext>
         {tasks.length === 0 && (
           <p className="m-auto py-6 text-sm text-muted-foreground">Drop a card here</p>
         )}
@@ -181,33 +195,76 @@ export function DemoBoard() {
   const [board, setBoard] = useState<BoardId>('home')
   const [tasks, setTasks] = useState(INITIAL_TASKS)
   const [activeId, setActiveId] = useState<string | null>(null)
+  // Board state when the drag started, restored if the drag is cancelled (Esc).
+  const beforeDrag = useRef<DemoTask[] | null>(null)
   // Stable id so dnd-kit's aria-describedby ids match between server and client render.
   const dndId = useId()
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } }),
-    useSensor(KeyboardSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
   const boardTasks = tasks[board]
   const activeTask = boardTasks.find(t => t.id === activeId) ?? null
   const changed = boardTasks !== INITIAL_TASKS[board]
 
-  const handleDragStart = (event: DragStartEvent) => setActiveId(String(event.active.id))
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    setActiveId(null)
-    const lane = event.over?.id as Lane | undefined
-    if (!lane) return
+  const setBoardTasks = (update: (list: DemoTask[]) => DemoTask[]) =>
     setTasks(prev => {
-      const current = prev[board]
-      const moving = current.find(t => t.id === event.active.id)
-      if (!moving || moving.lane === lane) return prev
-      // Move to the bottom of the target lane, like the real board.
-      const rest = current.filter(t => t.id !== moving.id)
-      return { ...prev, [board]: [...rest, { ...moving, lane }] }
+      const next = update(prev[board])
+      return next === prev[board] ? prev : { ...prev, [board]: next }
     })
+
+  const handleDragStart = (event: DragStartEvent) => {
+    beforeDrag.current = boardTasks
+    setActiveId(String(event.active.id))
+  }
+
+  // Crossing into another lane: move the card there straight away, at the slot under
+  // the pointer, so the lane opens a gap for it (as on the real board).
+  const handleDragOver = ({ active, over }: DragOverEvent) => {
+    if (!over || over.id === active.id) return
+    setBoardTasks(list => {
+      const moving = list.find(t => t.id === active.id)
+      const overLane = isLane(over.id) ? over.id : list.find(t => t.id === over.id)?.lane
+      if (!moving || !overLane || overLane === moving.lane) return list
+
+      const rest = list.filter(t => t.id !== moving.id)
+      let index: number
+      if (isLane(over.id)) {
+        // Empty space in the lane: after its last card.
+        const last = rest.map(t => t.lane).lastIndexOf(overLane)
+        index = last === -1 ? rest.length : last + 1
+      } else {
+        const translated = active.rect.current.translated
+        const below = translated ? translated.top > over.rect.top + over.rect.height / 2 : false
+        index = rest.findIndex(t => t.id === over.id) + (below ? 1 : 0)
+      }
+      const next = [...rest]
+      next.splice(index, 0, { ...moving, lane: overLane })
+      return next
+    })
+  }
+
+  // Dropping within a lane: reorder.
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    setActiveId(null)
+    beforeDrag.current = null
+    if (!over || over.id === active.id || isLane(over.id)) return
+    setBoardTasks(list => {
+      const from = list.findIndex(t => t.id === active.id)
+      const to = list.findIndex(t => t.id === over.id)
+      if (from === -1 || to === -1 || list[from].lane !== list[to].lane) return list
+      return arrayMove(list, from, to)
+    })
+  }
+
+  const handleDragCancel = () => {
+    const snapshot = beforeDrag.current
+    if (snapshot) setBoardTasks(() => snapshot)
+    beforeDrag.current = null
+    setActiveId(null)
   }
 
   return (
@@ -239,7 +296,7 @@ export function DemoBoard() {
             <RotateCcw className="h-3.5 w-3.5" /> Reset
           </button>
         ) : (
-          <p className="text-sm text-muted-foreground">Try it: drag a card to Done</p>
+          <p className="text-sm text-muted-foreground">Try it: drag the cards around</p>
         )}
       </div>
 
@@ -248,12 +305,18 @@ export function DemoBoard() {
         sensors={sensors}
         collisionDetection={collisionDetection}
         onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
-        onDragCancel={() => setActiveId(null)}
+        onDragCancel={handleDragCancel}
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-6">
           {LANES.map(lane => (
-            <LaneColumn key={lane.id} lane={lane} tasks={boardTasks.filter(t => t.lane === lane.id)} />
+            <LaneColumn
+              key={lane.id}
+              lane={lane}
+              tasks={boardTasks.filter(t => t.lane === lane.id)}
+              highlighted={activeTask?.lane === lane.id}
+            />
           ))}
         </div>
         <DragOverlay dropAnimation={null}>{activeTask ? <CardBody task={activeTask} lifted /> : null}</DragOverlay>
